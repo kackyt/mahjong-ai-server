@@ -24,21 +24,7 @@ pub fn view<'a>(
         let core_state = &*std::ptr::addr_of!(G_STATE);
 
         let isnt_riichi = !core_state.players[0].is_riichi;
-        let shanten = {
-            // tehaiから有効な牌のみ抽出し、副露数を計算
-            let valid_tehai: Vec<_> = core_state.players[0]
-                .tehai
-                .iter()
-                .filter(|p| p.pai_num < 34)
-                .cloned()
-                .collect();
-            let mut all_pai = valid_tehai.clone();
-            if core_state.players[0].is_tsumo && core_state.players[0].tsumohai.pai_num < 34 {
-                all_pai.push(core_state.players[0].tsumohai.clone());
-            }
-            let open_meld_count = core_state.players[0].mentsu_len as usize;
-            mahjong_core::shanten::PaiState::from(&all_pai).get_shanten(open_meld_count)
-        };
+        let shanten = core_state.players[0].shanten();
 
         let dora_elem = dora::view(
             core_state.get_dora(),
