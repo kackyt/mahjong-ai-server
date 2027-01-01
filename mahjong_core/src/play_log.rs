@@ -1,23 +1,34 @@
+#[cfg(feature = "std")]
 use anyhow::anyhow;
+#[cfg(feature = "std")]
 use chrono::Utc;
+#[cfg(feature = "std")]
 use parquet::arrow::arrow_reader::{ParquetRecordBatchReader, ParquetRecordBatchReaderBuilder};
+#[cfg(feature = "std")]
 use std::{path::Path, sync::Arc};
 
-//#[cfg(feature = "write-log")]
+#[cfg(feature = "std")]
 use arrow_array::builder::{Int32Builder, ListBuilder, StringBuilder, StructBuilder};
+#[cfg(feature = "std")]
 use arrow_array::types::{Int32Type, UInt32Type};
+#[cfg(feature = "std")]
 use arrow_array::FixedSizeListArray;
+#[cfg(feature = "std")]
 use arrow_array::{
     array::{ArrayRef, BooleanArray, Int32Array, ListArray, StringArray, UInt32Array, UInt64Array},
     RecordBatch,
 };
+#[cfg(feature = "std")]
 use arrow_schema::{DataType, Field};
+#[cfg(feature = "std")]
 use parquet::{
     arrow::arrow_writer::ArrowWriter,
     basic::{Compression, Encoding, GzipLevel},
     file::properties::*,
 };
+#[cfg(feature = "std")]
 use std::fs::{self, File};
+#[cfg(feature = "std")]
 use walkdir::{IntoIter, WalkDir};
 
 fn num_to_hai(num_list: &[Option<u32>], has_aka: u32) -> String {
@@ -60,6 +71,7 @@ pub struct PlayLog {
     actions_log: ActionsLog,
 }
 
+#[cfg(feature = "std")]
 pub struct PaiyamaBatch {
     entries: IntoIter,
     batch_reader: Option<ParquetRecordBatchReader>,
@@ -68,6 +80,7 @@ pub struct PaiyamaBatch {
     index: usize,
 }
 
+#[cfg(feature = "std")]
 fn next_batch(
     batch_reader: &mut ParquetRecordBatchReader,
 ) -> anyhow::Result<(Option<UInt64Array>, Option<FixedSizeListArray>)> {
@@ -91,6 +104,7 @@ fn next_batch(
     Ok((None, None))
 }
 
+#[cfg(feature = "std")]
 fn next_entry(
     entry: &mut IntoIter,
 ) -> anyhow::Result<(
@@ -138,6 +152,7 @@ fn next_entry(
     }
 }
 
+#[cfg(feature = "std")]
 impl PaiyamaBatch {
     pub fn new<P: AsRef<Path>>(root: P) -> Self {
         let entries = WalkDir::new(root).into_iter();
@@ -151,6 +166,7 @@ impl PaiyamaBatch {
     }
 }
 
+#[cfg(feature = "std")]
 impl Iterator for PaiyamaBatch {
     type Item = anyhow::Result<(u64, Vec<u32>)>;
 
@@ -301,6 +317,7 @@ pub struct AgarisLog {
     han_vec: Vec<i32>,
     tehai_vec: Vec<String>,
     pai_ids_vec: Vec<Option<Vec<Option<u32>>>>,
+    #[cfg(feature = "std")]
     yaku_vec_builder: ListBuilder<StructBuilder>,
     dora_vec: Vec<Option<Vec<Option<u32>>>>,
     uradora_vec: Vec<Option<Vec<Option<u32>>>>,
@@ -336,6 +353,7 @@ impl GameLog {
         self.started_at_vec.push(started_at);
     }
 
+    #[cfg(feature = "std")]
     pub fn save_to_parquet<P: AsRef<Path>>(self, path: P) -> anyhow::Result<()> {
         let file = File::create(path.as_ref())
             .map_err(|e| anyhow!("Failed to create file at {:?}: {}", path.as_ref(), e))?;
@@ -374,6 +392,7 @@ impl GamePlayerLog {
         self.player_index_vec.push(player_index);
     }
 
+    #[cfg(feature = "std")]
     pub fn save_to_parquet<P: AsRef<Path>>(self, path: P) -> anyhow::Result<()> {
         let file = File::create(path.as_ref())
             .map_err(|e| anyhow!("Failed to create file at {:?}: {}", path.as_ref(), e))?;
@@ -464,6 +483,7 @@ impl RuleLog {
         self.level_vec.push(0);
     }
 
+    #[cfg(feature = "std")]
     pub fn save_to_parquet<P: AsRef<Path>>(self, path: P) -> anyhow::Result<()> {
         let file = File::create(path.as_ref())
             .map_err(|e| anyhow!("Failed to create file at {:?}: {}", path.as_ref(), e))?;
@@ -580,6 +600,7 @@ impl KyokuLog {
         self.kazes_vec.push(Some(kazes.to_vec()));
     }
 
+    #[cfg(feature = "std")]
     pub fn save_to_parquet<P: AsRef<Path>>(self, path: P) -> anyhow::Result<()> {
         let file = File::create(path.as_ref())
             .map_err(|e| anyhow!("Failed to create file at {:?}: {}", path.as_ref(), e))?;
@@ -632,6 +653,7 @@ impl Default for AgarisLog {
 impl AgarisLog {
     pub fn new() -> Self {
         // yakuはname(役の名前)とhan(翻数)の2つのフィールドを持つ構造体のリストが一つのレコードとして保存される
+        #[cfg(feature = "std")]
         let yaku_vec_builder = ListBuilder::new(StructBuilder::new(
             vec![
                 Field::new("name", DataType::Utf8, false),
@@ -651,6 +673,7 @@ impl AgarisLog {
             han_vec: Vec::new(),
             tehai_vec: Vec::new(),
             pai_ids_vec: Vec::new(),
+            #[cfg(feature = "std")]
             yaku_vec_builder,
             dora_vec: Vec::new(),
             uradora_vec: Vec::new(),
@@ -701,6 +724,9 @@ impl AgarisLog {
         self.owari_vec.push(owari);
         self.nukidora_vec.push(nukidora);
 
+        #[cfg(not(feature = "std"))]
+        let _ = yaku;
+        #[cfg(feature = "std")]
         for (name, han) in yaku {
             self.yaku_vec_builder
                 .values()
@@ -715,9 +741,11 @@ impl AgarisLog {
             self.yaku_vec_builder.values().append(true);
         }
 
+        #[cfg(feature = "std")]
         self.yaku_vec_builder.append(true);
     }
 
+    #[cfg(feature = "std")]
     pub fn save_to_parquet<P: AsRef<Path>>(mut self, path: P) -> anyhow::Result<()> {
         let file = File::create(path.as_ref())
             .map_err(|e| anyhow!("Failed to create file at {:?}: {}", path.as_ref(), e))?;
@@ -791,6 +819,7 @@ impl HaipaisLog {
         self.pai_ids_vec.push(Some(pai_ids.to_vec()));
     }
 
+    #[cfg(feature = "std")]
     pub fn save_to_parquet<P: AsRef<Path>>(self, path: P) -> anyhow::Result<()> {
         let file = File::create(path.as_ref())
             .map_err(|e| anyhow!("Failed to create file at {:?}: {}", path.as_ref(), e))?;
@@ -844,7 +873,7 @@ impl ActionsLog {
         self.pai_id_vec.push(pai_id);
     }
 
-    // #[cfg(feature = "write-log")]
+    #[cfg(feature = "std")]
     pub fn save_to_parquet<P: AsRef<Path>>(self, path: P) -> anyhow::Result<()> {
         let file = File::create(path.as_ref())
             .map_err(|e| anyhow!("Failed to create file at {:?}: {}", path.as_ref(), e))?;
@@ -891,6 +920,7 @@ impl NagareLog {
         self.score_diff_vec.push(Some(score_diff.to_vec()));
     }
 
+    #[cfg(feature = "std")]
     pub fn save_to_parquet<P: AsRef<Path>>(self, path: P) -> anyhow::Result<()> {
         let file = File::create(path.as_ref())
             .map_err(|e| anyhow!("Failed to create file at {:?}: {}", path.as_ref(), e))?;
@@ -1090,6 +1120,7 @@ impl PlayLog {
     }
 
     // 最後に呼び出すことで、全てのログをparquetファイルに書き出す
+    #[cfg(feature = "std")]
     pub fn write_to_parquet<P: AsRef<Path>>(self, path: P) -> anyhow::Result<()> {
         let dt = Utc::now();
         let dtstr = dt.format("dt=%Y-%m-%d");

@@ -21,10 +21,10 @@ Rustを使用して開発します。
 # ディレクトリ構成
 
 - app (icedを使ったネイティブアプリ)
-- browser-app (Tauriを使ったネイティブアプリ)
+- browser-app (React + Comlink + Web Worker のブラウザアプリ)
 - ai_bridge (まうじゃんプラグイン実装)
 - ai_dll (ai dll作成基盤)
-- ai_wasm (ai wasm作成基盤)
+- mahjong_wasm (ブラウザ用の Rust 対局エンジン)
 - fbs (flatbuffers 定義ファイル)
 - game_lib (mahjong_coreとdllのbridge)
 - mahjong_ai (AIロジック本体)
@@ -42,4 +42,3 @@ Rustを使用して開発します。
 - エラーハンドリングを適切に行うこと
 - mahjong_coreのG_STATEをsingle source of truthにすること。他のモジュールやアプリケーションなどで重複したStateを持たないようにする。
 - appのstructの変数はViewModelであり、mahjong_coreのG_STATE(Model)からViewを表現するための写像である。このViewModelはコマンドが実行されたときにModelを更新したのちにViewModelを更新し、Viewを再描画する。Viewのレンダリング時(view)ではViewModelおよび、Modelの更新は決して行わないこと。
-

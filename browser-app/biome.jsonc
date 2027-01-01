@@ -10,6 +10,9 @@
       "!**/dist",
       "!**/build",
       "!**/cache",
+      "!**/.vscode",
+      "!src-tauri/gen",
+      "!src/libraries",
       "!**/*.d.ts"
     ],
     "maxSize": 2097152

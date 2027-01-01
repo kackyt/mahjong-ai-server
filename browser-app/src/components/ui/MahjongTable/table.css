@@ -1,0 +1,76 @@
+.table-area {
+  container-type: size;
+  flex: 1;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse, #11694f, #064534);
+}
+.mahjong-table {
+  position: relative;
+  width: 100cqmin;
+  aspect-ratio: 1;
+  font: 2.65cqmin/1.35 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.table-seat {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.seat-label {
+  position: absolute;
+  left: 16%;
+  top: 84%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5cqmin;
+  width: 27%;
+  padding: 1.4cqmin 0;
+  border: 1px solid #ffffff42;
+  border-radius: 2cqmin;
+  background: #082f2c;
+}
+.seat-label strong { font-size: 4.2cqmin; }
+.seat-label b { font-size: 3.2cqmin; }
+.table-seat[aria-current="true"] .seat-label {
+  background: #ffdf84;
+  color: #172b26;
+  border-color: #fff3cd;
+  box-shadow: 0 0 3cqmin #ffdf8444;
+}
+.round-info {
+  position: absolute;
+  inset: 34%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  background: #082f2c;
+  border: 1px solid #b7cfc0;
+  border-radius: 2cqmin;
+}
+.round-info strong { font-size: 4.4cqmin; }
+.round-info b { font-size: 3.6cqmin; color: #ffdf84; }
+.indicators, .open-melds { display: flex; align-items: center; gap: .4cqmin; }
+.open-melds { position: absolute; left: 34%; bottom: .5%; }
+.open-melds > :nth-child(3n+1) { margin-left: .6cqmin; }
+/* 各席の手前に向かって最大20枚を6枚ずつ並べる。 */
+.table-river {
+  position: absolute;
+  top: 67%;
+  left: 34%;
+  display: grid;
+  grid-template-columns: repeat(6, auto);
+  grid-auto-rows: 6.45cqmin;
+  gap: .25cqmin;
+  align-items: center;
+}
+.mahjong-table .table-tile { width: 4.65cqmin; display: block; }
+.mahjong-table .table-tile img { height: 6.4cqmin; }
+.open-melds .table-tile { width: 3.2cqmin; }
+.open-melds .table-tile img { height: 4.4cqmin; }
+.table-river > div { display: grid; place-items: center; pointer-events: auto; }
+.table-river .sideways { width: 6.4cqmin; }
+.sideways .table-tile { transform: rotate(90deg); }
