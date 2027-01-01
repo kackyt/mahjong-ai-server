@@ -18,13 +18,23 @@ impl RuleT {
     }
 }
 
-pub(crate) fn waits(hand: &[PaiT], melds: usize) -> Vec<u8> {
-    if hand.len() + melds * 3 != 13 {
+pub(crate) fn waits(hand: &[PaiT], melds: &[MentsuT]) -> Vec<u8> {
+    if hand.len() + melds.len() * 3 != 13 {
         return vec![];
+    }
+    // 槓は面子数では一組だが、待ち牌の残数には四枚すべてを含める。
+    let mut owned = [0u8; 34];
+    for tile in hand {
+        owned[tile.pai_num as usize] += 1;
+    }
+    for meld in melds {
+        for tile in &meld.pai_list[..meld.pai_len as usize] {
+            owned[tile.pai_num as usize] += 1;
+        }
     }
     (0..34)
         .filter(|&num| {
-            if hand.iter().filter(|p| p.pai_num == num).count() >= 4 {
+            if owned[num as usize] >= 4 {
                 return false;
             }
             let mut state = PaiState::from(hand);
@@ -33,8 +43,8 @@ pub(crate) fn waits(hand: &[PaiT], melds: usize) -> Vec<u8> {
                 ..Default::default()
             };
             state.append(&tile);
-            !all_of_mentsu(&mut state, melds).is_empty()
-                || (melds == 0
+            !all_of_mentsu(&mut state, melds.len()).is_empty()
+                || (melds.is_empty()
                     && (!all_of_chiitoitsu(&state).is_empty()
                         || !all_of_kokushi(&state).is_empty()))
         })
@@ -76,7 +86,8 @@ impl PlayerT {
 }
 
 impl GameStateT {
-    pub(crate) fn can_ankan(&self, who: usize, n: u8) -> bool {
+    pub(crate) fn can_ankan(&self, who: usize, kan: &MentsuT) -> bool {
+        let n = kan.pai_list[0].pai_num;
         let p = &self.players[who];
         if !p.is_riichi {
             return true;
@@ -90,8 +101,10 @@ impl GameStateT {
             .filter(|t| t.pai_num != n)
             .cloned()
             .collect();
-        let before = waits(p.hand(), p.calls().len());
-        !before.is_empty() && before == waits(&rest, p.calls().len() + 1)
+        let before = waits(p.hand(), p.calls());
+        let mut after = p.calls().to_vec();
+        after.push(kan.clone());
+        !before.is_empty() && before == waits(&rest, &after)
     }
 
     pub(crate) fn reveal_kan_dora(&mut self) {
@@ -106,7 +119,7 @@ impl GameStateT {
         (0..self.player_len as usize)
             .filter(|&i| {
                 let p = &self.players[i];
-                let w = waits(p.hand(), p.calls().len());
+                let w = waits(p.hand(), p.calls());
                 if self.rule.enable_keiten {
                     return !w.is_empty();
                 }

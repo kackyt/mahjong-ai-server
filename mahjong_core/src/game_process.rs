@@ -433,7 +433,7 @@ impl GameStateT {
                 tehai_check.push(player.tsumohai.clone());
                 tehai_check.sort_unstable();
             }
-            let w = waits(&tehai_check, player.calls().len());
+            let w = waits(&tehai_check, player.calls());
             if w.is_empty() {
                 return Err(GameProcessError::NotTenpai);
             }
@@ -628,7 +628,7 @@ impl GameStateT {
     /// ロンが可能かどうかを判定します。フリテンチェックや役の確認を行います。
     pub fn check_ron(&self, winner_idx: usize, pai: &PaiT) -> Option<Agari> {
         let player = &self.players[winner_idx];
-        if player.kawahai_len > 0 && player.furiten(&waits(player.hand(), player.calls().len())) {
+        if player.kawahai_len > 0 && player.furiten(&waits(player.hand(), player.calls())) {
             return None;
         }
         self.ron_value(winner_idx, pai)
@@ -769,7 +769,7 @@ impl GameStateT {
         mentsu: MentsuT,
     ) -> anyhow::Result<()> {
         ensure!(
-            self.can_ankan(player_idx, mentsu.pai_list[0].pai_num),
+            self.can_ankan(player_idx, &mentsu),
             "立直後の暗槓はできません"
         );
         let player = &mut self.players[player_idx];
@@ -1131,7 +1131,7 @@ impl GameStateT {
         }
 
         for (i, &c) in counts.iter().enumerate() {
-            if c == 4 && self.can_ankan(player_idx, i as u8) {
+            if c == 4 {
                 let mut pais = Vec::new();
                 for p in player.tehai[0..player.tehai_len as usize].iter() {
                     if p.pai_num as usize == i {
@@ -1163,11 +1163,14 @@ impl GameStateT {
                         id: pais[3].id,
                         flag: MentsuFlag::FLAG_NONE,
                     };
-                    res.push(MentsuT {
+                    let kan = MentsuT {
                         pai_list: [p1, p2, p3, p4],
                         pai_len: 4,
                         mentsu_type: MentsuType::TYPE_ANKAN,
-                    });
+                    };
+                    if self.can_ankan(player_idx, &kan) {
+                        res.push(kan);
+                    }
                 }
             }
         }

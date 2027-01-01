@@ -314,3 +314,56 @@ fn wareme_tsumo_doubles_only_the_designated_payment() {
         [24200, 27200, 24100, 24500]
     );
 }
+
+#[test]
+fn fifth_copy_after_pon_does_not_earn_tenpai_or_dealer_repeat() {
+    let mut s = game();
+    // 一萬をポンし、手牌は一萬単騎の形。五枚目の一萬は存在しない。
+    hand(&mut s, 0, &[0, 10, 11, 12, 13, 14, 15, 24, 25, 26]);
+    let p = &mut s.players[0];
+    p.mentsu_len = 1;
+    let pon = &mut p.mentsu[0];
+    pon.mentsu_type = MentsuType::TYPE_KOUTSU;
+    pon.pai_len = 3;
+    for (id, tile) in pon.pai_list[..3].iter_mut().enumerate() {
+        tile.pai_num = 0;
+        tile.id = id as u8;
+    }
+    hand(&mut s, 1, &PINFU);
+    let ready = s.nagare(&mut PlayLog::new());
+    assert_eq!(ready, vec![1]);
+    assert_eq!(s.players[0].score, 24000);
+    assert!(!s.next_kyoku(&ready, true));
+    assert_eq!(s.oya, 1);
+}
+
+#[test]
+fn kan_excludes_only_the_exhausted_side_of_a_wait() {
+    let mut s = game();
+    // 23m の両面待ち。暗槓済みの一萬だけが無効になる。
+    hand(&mut s, 0, &[1, 2, 6, 6, 11, 12, 13, 19, 20, 21]);
+    let p = &mut s.players[0];
+    p.mentsu_len = 1;
+    let kan = &mut p.mentsu[0];
+    kan.mentsu_type = MentsuType::TYPE_ANKAN;
+    kan.pai_len = 4;
+    for (id, tile) in kan.pai_list.iter_mut().enumerate() {
+        tile.pai_num = 0;
+        tile.id = id as u8;
+    }
+    assert_eq!(waits(p.hand(), p.calls()), vec![3]);
+}
+
+#[test]
+fn riichi_kan_cannot_use_up_a_winning_tile() {
+    let mut s = game();
+    hand(&mut s, 0, &[0, 0, 0, 1, 2, 6, 6, 11, 12, 13, 19, 20, 21]);
+    let p = &mut s.players[0];
+    p.is_tsumo = true;
+    p.tsumohai = tile(0);
+    // 11m + 123m と分けると七萬も待ちになる。
+    assert_eq!(waits(p.hand(), p.calls()), vec![0, 3, 6]);
+    assert_eq!(s.check_ankan(0).len(), 1);
+    s.players[0].is_riichi = true;
+    assert!(s.check_ankan(0).is_empty());
+}
