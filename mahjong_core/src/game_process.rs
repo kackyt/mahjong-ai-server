@@ -1,3 +1,4 @@
+use crate::rules::waits;
 use crate::{
     agari::{add_machi_to_mentsu, Agari, AgariBehavior},
     fbs_utils::TakuControl,
@@ -50,28 +51,6 @@ const DORA_START_INDEX: usize = 0;
 const URADORA_START_INDEX: usize = 5;
 const START_OF_YAMA: [u32; 4] = [14, 45, 75, 105];
 
-impl RuleT {
-    pub fn update_to_default(&mut self) {
-        self.enable_kuitan = true;
-        self.enable_kansaki = false;
-        self.enable_pao = false;
-        self.initial_score = 25000;
-        self.enable_tobi = true;
-        self.enable_wareme = false;
-        self.aka_type = 0;
-        self.shanyu_score = 0;
-        self.nannyu_score = -1;
-        self.enable_kuinaoshi = true;
-        self.uradora_type = 2;
-        self.enable_minus_riichi = true;
-        self.enable_ryanhan_shibari = false;
-        self.enable_keiten = true;
-        self.oyanagare_type = 0x0f;
-        self.kan_in_riichi = 1;
-        self.enable_kiriage = false;
-    }
-}
-
 impl GameStateT {
     /// ゲームの状態を初期化します。
     ///
@@ -80,8 +59,23 @@ impl GameStateT {
     /// * `player_len` - プレイヤー人数（通常4人、または1人など）
     /// * `play_log` - ログ記録用オブジェクト
     pub fn create(&mut self, title: &[u8], player_len: u32, play_log: &mut PlayLog) {
+        self.create_with_rule(title, player_len, play_log, RuleT::standard());
+    }
+
+    /// 指定されたルールを全局に適用して対局を開始します。
+    pub fn create_with_rule(
+        &mut self,
+        title: &[u8],
+        player_len: u32,
+        play_log: &mut PlayLog,
+        rule: RuleT,
+    ) {
         self.player_len = player_len;
-        self.rule.update_to_default();
+        self.rule = rule;
+        self.oya = 0;
+        self.bakaze = 0;
+        self.tsumobou = 0;
+        self.riichibou = 0;
         self.title = title.into();
         let uuid = Uuid::new_v4();
         self.game_id = uuid.into_bytes();
@@ -189,7 +183,7 @@ impl GameStateT {
         // 配牌
         self.taku_cursol = 14;
         self.dora_len = 1;
-        self.uradora_len = 1;
+        self.uradora_len = u32::from(self.rule.uradora_type > 0);
         self.seq = 0;
         let dt = Utc::now();
         self.kyoku_id = (dt.timestamp() / (24 * 3600) * 100000) as u64;
@@ -220,6 +214,9 @@ impl GameStateT {
             let player = &mut self.players[idx as usize];
             player.cursol = 14 + (idx * if idx < 2 { 31 } else { 30 });
             player.kawahai_len = 0;
+            player.mentsu_len = 0;
+            player.is_tsumo = false;
+            player.tsumohai = PaiT::default();
             player.is_ippatsu = false;
             player.is_riichi = false;
             let cursol: &mut u32 = if self.is_non_duplicate {
@@ -400,10 +397,24 @@ impl GameStateT {
         index: usize,
         is_riichi: bool,
     ) -> Result<PaiT, GameProcessError> {
-        // バリデーション（非ECSのレガシー構造を参照）
+        let player = &self.players[self.teban as usize];
+        if !self.rule.enable_kuinaoshi
+            && player
+                .hand()
+                .get(index)
+                .is_some_and(|p| player.kuikae(p.pai_num))
+        {
+            return Err(anyhow::anyhow!("食い替えは禁止です").into());
+        }
         if is_riichi {
-            let player = &self.players[self.teban as usize];
-            if player.mentsu_len != 0 {
+            if !self.rule.enable_minus_riichi && player.score < 1000 {
+                return Err(anyhow::anyhow!("立直には1000点必要です").into());
+            }
+            if player
+                .calls()
+                .iter()
+                .any(|m| m.mentsu_type != MentsuType::TYPE_ANKAN)
+            {
                 return Err(GameProcessError::NotMenzen);
             }
             if !player.is_tsumo {
@@ -422,10 +433,15 @@ impl GameStateT {
                 tehai_check.push(player.tsumohai.clone());
                 tehai_check.sort_unstable();
             }
-            let mut state = PaiState::from(&tehai_check);
-            let shanten = state.get_shanten(player.mentsu_len as usize);
-            if shanten != 0 {
+            let w = waits(&tehai_check, player.calls().len());
+            if w.is_empty() {
                 return Err(GameProcessError::NotTenpai);
+            }
+            let discard = player.hand().get(index).unwrap_or(&player.tsumohai);
+            if self.rule.furiten_riichi_type == 0
+                && (player.furiten(&w) || w.contains(&discard.pai_num))
+            {
+                return Err(anyhow::anyhow!("フリテン立直は禁止です").into());
             }
         }
 
@@ -478,13 +494,18 @@ impl GameStateT {
 
         world.to_game_state(self);
 
+        if is_riichi {
+            self.players[teban].score -= 1000;
+            self.riichibou += 1;
+        }
         Ok(event.kawahai)
     }
 
     /// ツモ和了の処理を行います。点数計算、スコア移動を適用し、結果を返します。
     pub fn tsumo_agari(&mut self, play_log: &mut PlayLog) -> anyhow::Result<Agari> {
         let player = &self.players[self.teban as usize];
-        let mut tehai: Vec<PaiT> = player.tehai.to_vec();
+        ensure!(player.is_tsumo, "ツモしていません");
+        let mut tehai: Vec<PaiT> = player.hand().to_vec();
         let machipai = player.tsumohai.clone();
 
         tehai.push(machipai.clone());
@@ -507,52 +528,14 @@ impl GameStateT {
 
         let mut best_agari =
             self.get_best_agari(self.teban as usize, &all_mentsu_w_machi, &fulo, 0, false)?;
+        ensure!(best_agari.score > 0, "役がありません");
 
         let is_oya = self.teban == self.oya;
         if is_oya {
             best_agari.score = ((best_agari.score as f32 * 1.5).ceil() as i32 + 99) / 100 * 100;
         }
 
-        let mut scores = [0; 4];
-        let mut score_diffs = [Some(0); 4];
-
-        if is_oya {
-            let payment = ((best_agari.score as f32 / 3.0).ceil() as i32 + 99) / 100 * 100;
-            for i in 0..self.player_len as usize {
-                if i == self.teban as usize {
-                    scores[i] = best_agari.score
-                        + self.riichibou as i32 * 1000
-                        + self.tsumobou as i32 * 300;
-                    score_diffs[i] = Some(scores[i]);
-                } else {
-                    scores[i] = -(payment + self.tsumobou as i32 * 100);
-                    score_diffs[i] = Some(scores[i]);
-                }
-            }
-        } else {
-            let oya_payment = ((best_agari.score as f32 / 2.0).ceil() as i32 + 99) / 100 * 100;
-            let ko_payment = ((best_agari.score as f32 / 4.0).ceil() as i32 + 99) / 100 * 100;
-            for i in 0..self.player_len as usize {
-                if i == self.teban as usize {
-                    scores[i] = best_agari.score
-                        + self.riichibou as i32 * 1000
-                        + self.tsumobou as i32 * 300;
-                    score_diffs[i] = Some(scores[i]);
-                } else if i == self.oya as usize {
-                    scores[i] = -(oya_payment + self.tsumobou as i32 * 100);
-                    score_diffs[i] = Some(scores[i]);
-                } else {
-                    scores[i] = -(ko_payment + self.tsumobou as i32 * 100);
-                    score_diffs[i] = Some(scores[i]);
-                }
-            }
-        }
-
-        for (i, &score) in scores.iter().enumerate().take(self.player_len as usize) {
-            self.players[i].score += score;
-        }
-        self.riichibou = 0;
-        self.tsumobou = 0;
+        let score_diffs = self.settle(self.teban as usize, None, &best_agari);
 
         let dora_orig = self
             .get_dora()
@@ -595,60 +578,19 @@ impl GameStateT {
         loser_idx: usize,
         pai: &PaiT,
     ) -> anyhow::Result<Agari> {
-        let player = &self.players[winner_idx];
-        let mut tehai: Vec<PaiT> = player.tehai.to_vec();
+        ensure!(
+            winner_idx < self.player_len as usize
+                && winner_idx != loser_idx
+                && loser_idx < self.player_len as usize,
+            "放銃者が不正です"
+        );
+        let best_agari = self
+            .check_ron(winner_idx, pai)
+            .ok_or_else(|| anyhow::anyhow!("ロンできません"))?;
+        let mut tehai = self.players[winner_idx].hand().to_vec();
         let machipai = pai.clone();
-
         tehai.push(machipai.clone());
-
-        let mut state = PaiState::from(&tehai);
-        let fulo: Vec<crate::mahjong_generated::open_mahjong::Mentsu> = player.mentsu
-            [0..player.mentsu_len as usize]
-            .iter()
-            .map(|m| m.pack())
-            .collect();
-
-        let mut all_mentsu = all_of_mentsu(&mut state, fulo.len());
-        if fulo.is_empty() {
-            all_mentsu.extend(all_of_chiitoitsu(&state));
-            all_mentsu.extend(all_of_kokushi(&state));
-        }
-        let all_mentsu_w_machi = add_machi_to_mentsu(&all_mentsu, &pai.pack());
-
-        ensure!(!all_mentsu_w_machi.is_empty(), "和了ではありません");
-
-        let mut best_agari =
-            self.get_best_agari(winner_idx, &all_mentsu_w_machi, &fulo, 0, true)?;
-
-        let is_oya = winner_idx as u32 == self.oya;
-        if is_oya {
-            best_agari.score = ((best_agari.score as f32 * 1.5).ceil() as i32 + 99) / 100 * 100;
-        }
-
-        let mut scores = [0; 4];
-        let mut score_diffs = [Some(0); 4];
-
-        let total_score =
-            best_agari.score + self.riichibou as i32 * 1000 + self.tsumobou as i32 * 300;
-
-        for i in 0..self.player_len as usize {
-            if i == winner_idx {
-                scores[i] = total_score;
-                score_diffs[i] = Some(scores[i]);
-            } else if i == loser_idx {
-                scores[i] = -(best_agari.score + self.tsumobou as i32 * 300);
-                score_diffs[i] = Some(scores[i]);
-            } else {
-                scores[i] = 0;
-                score_diffs[i] = Some(0);
-            }
-        }
-
-        for (i, &score) in scores.iter().enumerate().take(self.player_len as usize) {
-            self.players[i].score += score;
-        }
-        self.riichibou = 0;
-        self.tsumobou = 0;
+        let score_diffs = self.settle(winner_idx, Some(loser_idx), &best_agari);
 
         let dora_orig = self
             .get_dora()
@@ -686,16 +628,16 @@ impl GameStateT {
     /// ロンが可能かどうかを判定します。フリテンチェックや役の確認を行います。
     pub fn check_ron(&self, winner_idx: usize, pai: &PaiT) -> Option<Agari> {
         let player = &self.players[winner_idx];
-        let mut tehai: Vec<PaiT> = player.tehai.to_vec();
-        tehai.push(pai.clone());
-
-        // Genbutsu Furiten Check
-        for k in 0..player.kawahai_len as usize {
-            if player.kawahai[k].pai_num == pai.pai_num {
-                return None;
-            }
+        if player.kawahai_len > 0 && player.furiten(&waits(player.hand(), player.calls().len())) {
+            return None;
         }
+        self.ron_value(winner_idx, pai)
+    }
 
+    pub(crate) fn ron_value(&self, winner_idx: usize, pai: &PaiT) -> Option<Agari> {
+        let player = &self.players[winner_idx];
+        let mut tehai = player.hand().to_vec();
+        tehai.push(pai.clone());
         let mut state = PaiState::from(&tehai);
         let fulo: Vec<crate::mahjong_generated::open_mahjong::Mentsu> = player.mentsu
             [0..player.mentsu_len as usize]
@@ -781,15 +723,15 @@ impl GameStateT {
 
         for i in 0..mentsu.pai_len as usize {
             let mp = &mentsu.pai_list[i];
-            if mp.flag == MentsuFlag::FLAG_NONE && mp.pai_num != 0 {
-                tiles_to_remove.push(mp.pai_num);
+            if mp.flag == MentsuFlag::FLAG_NONE {
+                tiles_to_remove.push((mp.pai_num, mp.id));
             }
         }
 
-        for &t in &tiles_to_remove {
+        for &(t, id) in &tiles_to_remove {
             if let Some(pos) = player.tehai[0..player.tehai_len as usize]
                 .iter()
-                .position(|p| p.pai_num == t)
+                .position(|p| p.pai_num == t && p.id == id)
             {
                 for j in pos..(player.tehai_len as usize - 1) {
                     player.tehai[j] = player.tehai[j + 1].clone();
@@ -804,8 +746,12 @@ impl GameStateT {
         player.mentsu_len += 1;
 
         self.teban = player_idx as u32;
+        for p in &mut self.players {
+            p.is_ippatsu = false;
+        }
 
         if mentsu.mentsu_type == MentsuType::TYPE_MINKAN {
+            self.reveal_kan_dora();
             self.rinshan_tsumo(play_log, player_idx)?;
         } else {
             self.players[player_idx].is_tsumo = false;
@@ -830,6 +776,10 @@ impl GameStateT {
         player_idx: usize,
         mentsu: MentsuT,
     ) -> anyhow::Result<()> {
+        ensure!(
+            self.can_ankan(player_idx, mentsu.pai_list[0].pai_num),
+            "立直後の暗槓はできません"
+        );
         let player = &mut self.players[player_idx];
         let mut tiles_to_remove = Vec::new();
         for i in 0..4 {
@@ -856,9 +806,7 @@ impl GameStateT {
         player.mentsu[player.mentsu_len as usize] = mentsu.clone();
         player.mentsu_len += 1;
 
-        if self.dora_len < 5 {
-            self.dora_len += 1;
-        }
+        self.reveal_kan_dora();
 
         play_log.append_actions_log(
             self.kyoku_id,
@@ -913,9 +861,7 @@ impl GameStateT {
             bail!("Original Pon not found for Kakan");
         }
 
-        if self.dora_len < 5 {
-            self.dora_len += 1;
-        }
+        self.reveal_kan_dora();
 
         play_log.append_actions_log(
             self.kyoku_id,
@@ -1009,7 +955,7 @@ impl GameStateT {
                     flag: MentsuFlag::FLAG_NONE,
                 };
                 res.push(MentsuT {
-                    pai_list: [p1, p2, p3, p4],
+                    pai_list: [p1, p3, p2, p4],
                     pai_len: 3,
                     mentsu_type: MentsuType::TYPE_SHUNTSU,
                 });
@@ -1039,7 +985,7 @@ impl GameStateT {
                     flag: MentsuFlag::FLAG_NONE,
                 };
                 res.push(MentsuT {
-                    pai_list: [p1, p2, p3, p4],
+                    pai_list: [p3, p1, p2, p4],
                     pai_len: 3,
                     mentsu_type: MentsuType::TYPE_SHUNTSU,
                 });
@@ -1079,7 +1025,7 @@ impl GameStateT {
         }
 
         if count >= 2 {
-            let diff = (self.teban as i32 - player_idx as i32 + 4) % 4;
+            let diff = (discarder + 4 - player_idx) % 4;
             let flag = match diff {
                 1 => MentsuFlag::FLAG_SIMOCHA,
                 2 => MentsuFlag::FLAG_TOIMEN,
@@ -1145,7 +1091,7 @@ impl GameStateT {
         }
 
         if count >= 3 {
-            let diff = (self.teban as i32 - player_idx as i32 + 4) % 4;
+            let diff = (discarder + 4 - player_idx) % 4;
             let flag = match diff {
                 1 => MentsuFlag::FLAG_SIMOCHA,
                 2 => MentsuFlag::FLAG_TOIMEN,
@@ -1197,7 +1143,7 @@ impl GameStateT {
         }
 
         for (i, &c) in counts.iter().enumerate() {
-            if c == 4 {
+            if c == 4 && self.can_ankan(player_idx, i as u8) {
                 let mut pais = Vec::new();
                 for p in player.tehai[0..player.tehai_len as usize].iter() {
                     if p.pai_num as usize == i {
@@ -1305,42 +1251,92 @@ impl GameStateT {
         res
     }
 
-    pub fn nagare(&mut self, play_log: &mut PlayLog) {
-        let score = [Some(-3000), Some(0), Some(0), Some(0)];
-        play_log.append_nagare_log(self.kyoku_id, String::from("流局"), &score);
-    }
-
-    /// 和了者リストと流局状況から、次局への設定・親更新を行います。
-    pub fn next_kyoku(&mut self, agari_players: &[usize], is_ryuukyoku: bool) {
-        if is_ryuukyoku {
-            // 流局時の聴牌判定等は一旦すべて親聴牌（またはノーテン流局）として引数で受け取る
-            // ここでは簡易的に(テンパイ判定が無い場合)親流れとするか、agari_players に oya がいれば連荘とみなす
-            let is_renchan = agari_players.contains(&(self.oya as usize));
-            if is_renchan {
-                self.tsumobou += 1;
-            } else {
-                let prev_oya = self.oya;
-                self.oya = (self.oya + 1) % 4;
-                if self.oya < prev_oya {
-                    self.bakaze += 1;
-                }
-                self.tsumobou += 1; // 流局による親流れは本場を引き継いで加算
-            }
-        } else {
-            // 和了した場合
-            let is_renchan = agari_players.contains(&(self.oya as usize));
-            if is_renchan {
-                self.tsumobou += 1;
-            } else {
-                let prev_oya = self.oya;
-                self.oya = (self.oya + 1) % 4;
-                if self.oya < prev_oya {
-                    self.bakaze += 1;
-                }
-                self.tsumobou = 0; // 和了での親流れは本場リセット
+    /// 流局精算。返した聴牌者を next_kyoku に渡す。
+    pub fn nagare(&mut self, play_log: &mut PlayLog) -> Vec<usize> {
+        let ready = self.tenpai_players();
+        let mut diff = [0; 4];
+        if self.player_len == 4 && (1..4).contains(&ready.len()) {
+            let count = ready.len() as i32;
+            for (i, p) in self.players.iter_mut().enumerate() {
+                diff[i] = if ready.contains(&i) {
+                    3000 / count
+                } else {
+                    -3000 / (4 - count)
+                };
+                p.score += diff[i];
             }
         }
+        play_log.append_nagare_log(self.kyoku_id, String::from("流局"), &diff.map(Some));
+        ready
+    }
+
+    /// 和了者（流局なら聴牌者）を受け取り、終局なら true を返す。
+    pub fn next_kyoku(&mut self, players: &[usize], draw: bool) -> bool {
+        let active = &self.players[..self.player_len as usize];
+        let top = active.iter().map(|p| p.score).max().unwrap_or(0);
+        let dealer = self.oya as usize;
+        let dealer_ready = players.contains(&dealer);
+        let repeat = dealer_ready || (draw && (self.rule.oyanagare_type & (1 << self.bakaze)) == 0);
+        let threshold = match self.bakaze {
+            0 => self.rule.nannyu_score,
+            1 => self.rule.shanyu_score,
+            _ => 0,
+        };
+        let last = self.oya + 1 == self.player_len;
+        let end_at_boundary = threshold == 0 || (threshold > 0 && top >= threshold);
+        let extension_target = match self.bakaze {
+            1 => self.rule.nannyu_score,
+            2 => self.rule.shanyu_score,
+            _ => 0,
+        };
+        let tobi = self.rule.enable_tobi && active.iter().any(|p| p.score < 0);
+        let dealer_stop = !draw
+            && self.rule.enable_agariyame
+            && dealer_ready
+            && active.iter().position(|p| p.score == top) == Some(dealer);
+        if tobi
+            || (extension_target > 0 && top >= extension_target)
+            || (last && end_at_boundary && (!repeat || dealer_stop))
+        {
+            return true;
+        }
+        if !repeat {
+            self.oya = (self.oya + 1) % self.player_len;
+            if self.oya == 0 {
+                self.bakaze += 1;
+            }
+        }
+        self.tsumobou = if draw || repeat { self.tsumobou + 1 } else { 0 };
         self.teban = self.oya;
+        false
+    }
+
+    /// 同じ捨て牌へのロン宣言を一括処理する。供託は放銃者の下家に近い順。
+    pub fn ron_claims(
+        &mut self,
+        log: &mut PlayLog,
+        loser: usize,
+        pai: &PaiT,
+        claims: &[usize],
+    ) -> anyhow::Result<Vec<(usize, Agari)>> {
+        let count = self.player_len as usize;
+        ensure!(loser < count && !claims.is_empty(), "ロン宣言が不正です");
+        let mut winners = claims.to_vec();
+        for &i in claims {
+            ensure!(
+                i < count && i != loser && self.check_ron(i, pai).is_some(),
+                "ロンできません"
+            );
+        }
+        winners.sort_by_key(|&i| (i + count - loser) % count);
+        winners.dedup();
+        if self.rule.double_ron_type == 0 {
+            winners.truncate(1);
+        }
+        winners
+            .into_iter()
+            .map(|i| self.ron_agari(log, i, loser, pai).map(|a| (i, a)))
+            .collect()
     }
 
     /// クライアントからのアクションリクエストを処理し、適切なメソッドを呼び出します。
@@ -1355,7 +1351,7 @@ impl GameStateT {
         match action_type {
             ActionType::ACTION_RIICHI => {
                 if player_index == self.teban as usize {
-                    let _ = self.sutehai(play_log, param as usize, true);
+                    self.sutehai(play_log, param as usize, true)?;
                     Ok(())
                 } else {
                     bail!("not teban")
@@ -1371,7 +1367,7 @@ impl GameStateT {
             }
             ActionType::ACTION_SUTEHAI => {
                 if player_index == self.teban as usize {
-                    let _ = self.sutehai(play_log, param as usize, false);
+                    self.sutehai(play_log, param as usize, false)?;
                     Ok(())
                 } else {
                     bail!("not teban")

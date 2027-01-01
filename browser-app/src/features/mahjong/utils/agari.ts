@@ -126,7 +126,7 @@ function decompose(
 ) {
   if (remaining === 0) {
     // 完成
-    if (current.head && current.mentsuList.length === 4) {
+    if (current.head && counts.every((count) => count === 0)) {
       // Deep copy structure
       const pat = new HandPattern();
       pat.head = current.head;
@@ -592,7 +592,7 @@ export function checkYaku(player: Player, gameState: GameState, agariPai: Pai): 
     }
 
     // Tanyao
-    if (allPai.every((p) => !isYaochu(p.paiNum))) {
+    if ((isMenzen || gameState.rules.kuitan) && allPai.every((p) => !isYaochu(p.paiNum))) {
       yaku.push("断么九");
       han++;
     }
@@ -623,7 +623,7 @@ export function checkYaku(player: Player, gameState: GameState, agariPai: Pai): 
 
     // Pinfu (Menzen Only)
     let isPinfu = false;
-    if (isMenzen) {
+    if (player.fuuro.length === 0 && (!player.isTsumo || gameState.rules.pinfuTsumo)) {
       let isPinfuHead = true;
       if (pat.head) {
         const h = pat.head.paiNum;
@@ -756,6 +756,16 @@ export function checkYaku(player: Player, gameState: GameState, agariPai: Pai): 
     } else if (isHonitsu) {
       yaku.push("混一色");
       han += isMenzen ? 3 : 2;
+    }
+
+    // ドラだけでは和了できない。後付けなしでは最初の鳴きで役牌を確定する。
+    if (han === 0) continue;
+    if (!gameState.rules.atozuke && !isMenzen && han === yakuhaiHan) {
+      const first = player.fuuro.find((m) => m.type !== MentsuType.Ankan);
+      const n = first?.paiList[0].paiNum;
+      if (n === undefined || (n < 31 && n !== 27 + gameState.bakaze && n !== 27 + player.wind)) {
+        continue;
+      }
     }
 
     han += doraHan;

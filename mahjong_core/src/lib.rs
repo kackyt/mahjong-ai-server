@@ -11,8 +11,11 @@ pub mod mahjong_generated;
 #[cfg(feature = "std")]
 pub mod play_log;
 pub mod shanten;
+mod rule_config;
 
 #[cfg(feature = "ecs")]
 pub mod components;
 #[cfg(feature = "ecs")]
 pub mod systems;
+#[cfg(feature = "std")]
+mod rules;

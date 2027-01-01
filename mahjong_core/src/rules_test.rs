@@ -1,0 +1,316 @@
+use super::*;
+use crate::{agari::AgariState, play_log::PlayLog};
+
+const PINFU: [u8; 13] = [0, 1, 2, 6, 6, 11, 12, 13, 14, 15, 19, 20, 21];
+
+fn tile(n: u8) -> PaiT {
+    PaiT {
+        pai_num: n,
+        id: 3,
+        ..Default::default()
+    }
+}
+fn game() -> GameStateT {
+    let mut s = GameStateT::default();
+    s.create(b"test", 4, &mut PlayLog::new());
+    s
+}
+fn hand(s: &mut GameStateT, i: usize, tiles: &[u8]) {
+    let p = &mut s.players[i];
+    p.tehai_len = tiles.len() as u32;
+    for (v, &n) in p.tehai.iter_mut().zip(tiles) {
+        *v = tile(n);
+    }
+}
+
+#[test]
+fn custom_rules_survive_start_and_ecs() {
+    let mut s = game();
+    let mut log = PlayLog::new();
+    let mut rule = RuleT::standard();
+    rule.initial_score = 30000;
+    rule.enable_kuitan = false;
+    rule.enable_wareme = true;
+    rule.uradora_type = 0;
+    s.create_with_rule(b"test", 4, &mut log, rule.clone());
+    s.shuffle();
+    s.start(&mut log);
+    assert_eq!(s.uradora_len, 0);
+    s.tsumo(&mut log).unwrap();
+    s.sutehai(&mut log, 13, false).unwrap();
+    assert!(!s.next_kyoku(&[1], false));
+    s.start(&mut log);
+    assert_eq!(s.rule, rule);
+    assert!(s.players.iter().all(|p| p.score == 30000));
+    s.rule.update_to_default();
+    assert_eq!(s.rule, RuleT::standard());
+}
+
+#[test]
+fn kiriage_boundaries() {
+    for (fu, han) in [(30, 4), (60, 3)] {
+        let mut a = AgariState {
+            fu,
+            ..Default::default()
+        };
+        let yaku = [("混一色".to_string(), han)];
+        assert_eq!(a.get_agari(&yaku).score, 7700);
+        a.kiriage = true;
+        assert_eq!(a.get_agari(&yaku).score, 8000);
+    }
+}
+
+#[test]
+fn two_han_excludes_dora_at_five_honba() {
+    let mut s = game();
+    hand(&mut s, 1, &PINFU);
+    s.rule.enable_ryanhan_shibari = true;
+    s.copy_dora(&[tile(5)]);
+    s.tsumobou = 4;
+    assert_eq!(s.check_ron(1, &tile(16)).unwrap().han, 3);
+    s.tsumobou = 5;
+    assert!(s.check_ron(1, &tile(16)).is_none());
+    s.players[1].is_riichi = true;
+    assert_eq!(s.check_ron(1, &tile(16)).unwrap().han, 4);
+}
+
+#[test]
+fn red_fives_count_physical_tiles_only() {
+    let mut s = game();
+    hand(&mut s, 1, &PINFU);
+    s.players[1].tehai[7].id = 0;
+    assert_eq!(s.check_ron(1, &tile(16)).unwrap().han, 1);
+    s.rule.aka_type = 1;
+    assert_eq!(s.check_ron(1, &tile(16)).unwrap().han, 2);
+    s.players[1].tehai[7].id = 1;
+    assert_eq!(s.check_ron(1, &tile(16)).unwrap().han, 1);
+    s.rule.aka_type = 2;
+    assert_eq!(s.check_ron(1, &tile(16)).unwrap().han, 2);
+}
+
+#[test]
+fn kan_ura_requires_riichi_and_mode_two() {
+    let mut s = game();
+    hand(&mut s, 1, &PINFU);
+    s.copy_uradora(&[tile(5), tile(5)]);
+    assert_eq!(s.check_ron(1, &tile(16)).unwrap().han, 1);
+    s.players[1].is_riichi = true;
+    for (mode, han) in [(0, 2), (1, 4), (2, 6)] {
+        s.rule.uradora_type = mode;
+        assert_eq!(s.check_ron(1, &tile(16)).unwrap().han, han);
+    }
+    s.dora_len = 1;
+    s.uradora_len = 1;
+    s.reveal_kan_dora();
+    assert_eq!(s.uradora_len, 2);
+}
+
+#[test]
+fn riichi_checks_points_furiten_and_deposits_once() {
+    let mut s = game();
+    let mut log = PlayLog::new();
+    hand(&mut s, 0, &PINFU);
+    s.players[0].is_tsumo = true;
+    s.players[0].tsumohai = tile(16);
+    s.players[0].score = 900;
+    s.rule.enable_minus_riichi = false;
+    s.rule.furiten_riichi_type = 1;
+    assert!(s.sutehai(&mut log, 13, true).is_err());
+    s.rule.enable_minus_riichi = true;
+    s.rule.furiten_riichi_type = 0;
+    assert!(s.sutehai(&mut log, 13, true).is_err());
+    assert_eq!(s.riichibou, 0);
+    s.rule.furiten_riichi_type = 1;
+    s.sutehai(&mut log, 13, true).unwrap();
+    assert_eq!((s.riichibou, s.players[0].score), (1, -100));
+    assert!(s.check_ron(0, &tile(13)).is_none());
+}
+
+#[test]
+fn riichi_kan_must_preserve_waits() {
+    let mut s = game();
+    hand(&mut s, 0, &[0, 0, 0, 6, 6, 11, 12, 13, 14, 15, 19, 20, 21]);
+    s.players[0].is_tsumo = true;
+    s.players[0].tsumohai = tile(0);
+    s.players[0].is_riichi = true;
+    assert_eq!(s.check_ankan(0).len(), 1);
+    s.rule.kan_in_riichi = 0;
+    assert!(s.check_ankan(0).is_empty());
+    s.rule.kan_in_riichi = 1;
+    hand(&mut s, 0, &[0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 27, 27]);
+    assert!(s.check_ankan(0).is_empty());
+}
+
+#[test]
+fn kuikae_blocks_same_and_suji_discard() {
+    let mut s = game();
+    let mut log = PlayLog::new();
+    hand(&mut s, 0, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13]);
+    let m = s.check_chii(0, &tile(0)).pop().unwrap();
+    s.operate_fulo(&mut log, 0, m).unwrap();
+    s.rule.enable_kuinaoshi = false;
+    assert!(s.sutehai(&mut log, 0, false).is_err());
+    assert!(s.sutehai(&mut log, 1, false).is_err());
+    s.rule.enable_kuinaoshi = true;
+    assert_eq!(s.sutehai(&mut log, 1, false).unwrap().pai_num, 3);
+}
+
+#[test]
+fn draw_keiten_and_dealer_repeat() {
+    let mut s = game();
+    hand(&mut s, 0, &[0, 1, 2, 6, 6, 11, 12, 13, 14, 16, 19, 20, 21]);
+    s.rule.enable_keiten = false;
+    assert!(s.tenpai_players().is_empty());
+    s.rule.enable_keiten = true;
+    let ready = s.nagare(&mut PlayLog::new());
+    assert_eq!(ready, vec![0]);
+    assert_eq!(
+        s.players.each_ref().map(|p| p.score),
+        [28000, 24000, 24000, 24000]
+    );
+    assert!(!s.next_kyoku(&ready, true));
+    assert_eq!((s.oya, s.tsumobou), (0, 1));
+    s.rule.oyanagare_type = 0;
+    assert!(!s.next_kyoku(&[], true));
+    assert_eq!(s.oya, 0);
+    s.rule.oyanagare_type = 15;
+    assert!(!s.next_kyoku(&[], true));
+    assert_eq!((s.oya, s.tsumobou), (1, 3));
+}
+
+#[test]
+fn tobi_and_agariyame() {
+    let mut s = game();
+    s.players[2].score = -100;
+    assert!(s.next_kyoku(&[0], false));
+    s.rule.enable_tobi = false;
+    assert!(!s.next_kyoku(&[0], false));
+    s.oya = 3;
+    s.bakaze = 1;
+    s.players[3].score = 40000;
+    assert!(!s.next_kyoku(&[3], false));
+    s.rule.enable_agariyame = true;
+    assert!(s.next_kyoku(&[3], false));
+}
+
+#[test]
+fn wind_extensions_and_target() {
+    let mut s = game();
+    s.oya = 3;
+    s.rule.nannyu_score = 0;
+    assert!(s.next_kyoku(&[0], false));
+    s.rule.nannyu_score = -1;
+    assert!(!s.next_kyoku(&[0], false));
+    assert_eq!(s.bakaze, 1);
+    s.oya = 3;
+    assert!(s.next_kyoku(&[0], false));
+    s.rule.shanyu_score = 30000;
+    assert!(!s.next_kyoku(&[0], false));
+    assert_eq!(s.bakaze, 2);
+    s.players[1].score = 30000;
+    assert!(s.next_kyoku(&[1], false));
+}
+
+#[test]
+fn ron_priority_and_deposits() {
+    for mode in [0, 1] {
+        let mut s = game();
+        s.rule.double_ron_type = mode;
+        s.riichibou = 1;
+        hand(&mut s, 1, &PINFU);
+        hand(&mut s, 2, &PINFU);
+        let results = s
+            .ron_claims(&mut PlayLog::new(), 0, &tile(16), &[2, 1])
+            .unwrap();
+        assert_eq!(results.len(), 1 + mode as usize);
+        assert_eq!(s.players[1].score, 27000);
+        assert_eq!(s.players[2].score, 25000 + 1000 * mode as i32);
+        assert_eq!(s.riichibou, 0);
+        assert_eq!(s.players.iter().map(|p| p.score).sum::<i32>(), 101000);
+    }
+}
+
+#[test]
+fn pao_and_wareme_conserve_points() {
+    let mut s = game();
+    let p = &mut s.players[1];
+    p.mentsu_len = 3;
+    for i in 0..3 {
+        let m = &mut p.mentsu[i];
+        m.mentsu_type = MentsuType::TYPE_KOUTSU;
+        m.pai_len = 3;
+        m.pai_list[0].pai_num = 31 + i as u8;
+        m.pai_list[2].flag = MentsuFlag::FLAG_TOIMEN;
+    }
+    let a = Agari {
+        score: 32000,
+        yaku: vec![("大三元".into(), -1)],
+        ..Default::default()
+    };
+    assert_eq!(s.settle(1, Some(2), &a), [0, 32000, -32000, 0].map(Some));
+    s.rule.enable_pao = true;
+    assert_eq!(
+        s.settle(1, Some(2), &a),
+        [0, 32000, -16000, -16000].map(Some)
+    );
+    assert_eq!(s.settle(1, None, &a), [0, 32000, 0, -32000].map(Some));
+    s.rule.enable_wareme = true;
+    s.game_id = [3; 16];
+    assert_eq!(
+        s.settle(1, Some(2), &a),
+        [0, 48000, -16000, -32000].map(Some)
+    );
+    assert_eq!(s.players.iter().map(|p| p.score).sum::<i32>(), 100000);
+}
+
+#[test]
+fn glass_tiles_leave_one_hidden() {
+    let mut rule = RuleT::standard();
+    let mut p = tile(4);
+    p.id = 0;
+    assert!(!rule.is_glass(&p));
+    rule.enable_glass_pai = true;
+    assert!(rule.is_glass(&p));
+    p.id = 3;
+    assert!(!rule.is_glass(&p));
+}
+
+#[test]
+fn pao_is_applied_through_ron_agari() {
+    let mut s = game();
+    s.rule.enable_pao = true;
+    hand(&mut s, 1, &[0, 1, 6, 6]);
+    let p = &mut s.players[1];
+    p.mentsu_len = 3;
+    for (i, m) in p.mentsu[..3].iter_mut().enumerate() {
+        m.mentsu_type = MentsuType::TYPE_KOUTSU;
+        m.pai_len = 3;
+        for t in &mut m.pai_list[..3] {
+            t.pai_num = 31 + i as u8;
+        }
+        m.pai_list[2].flag = MentsuFlag::FLAG_TOIMEN;
+    }
+    let a = s.ron_agari(&mut PlayLog::new(), 1, 2, &tile(2)).unwrap();
+    assert_eq!(a.score, 32000);
+    assert_eq!(
+        s.players.each_ref().map(|p| p.score),
+        [25000, 57000, 9000, 9000]
+    );
+}
+
+#[test]
+fn wareme_tsumo_doubles_only_the_designated_payment() {
+    let mut s = game();
+    s.game_id = [2; 16];
+    s.rule.enable_wareme = true;
+    s.teban = 1;
+    s.tsumobou = 1;
+    hand(&mut s, 1, &PINFU);
+    s.players[1].is_tsumo = true;
+    s.players[1].tsumohai = tile(16);
+    s.tsumo_agari(&mut PlayLog::new()).unwrap();
+    assert_eq!(
+        s.players.each_ref().map(|p| p.score),
+        [24200, 27200, 24100, 24500]
+    );
+}

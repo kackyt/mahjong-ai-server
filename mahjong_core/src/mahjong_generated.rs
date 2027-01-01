@@ -1979,6 +1979,7 @@ pub mod open_mahjong {
                 .field("initial_score", &self.initial_score())
                 .field("kan_in_riichi", &self.kan_in_riichi())
                 .field("enable_kansaki", &self.enable_kansaki())
+                .field("disable_pinfu_tsumo", &self.disable_pinfu_tsumo())
                 .finish()
         }
     }
@@ -2051,6 +2052,7 @@ pub mod open_mahjong {
             initial_score: u32,
             kan_in_riichi: u32,
             enable_kansaki: bool,
+            disable_pinfu_tsumo: bool,
         ) -> Self {
             let mut s = Self([0; 52]);
             s.set_enable_kuitan(enable_kuitan);
@@ -2075,6 +2077,7 @@ pub mod open_mahjong {
             s.set_initial_score(initial_score);
             s.set_kan_in_riichi(kan_in_riichi);
             s.set_enable_kansaki(enable_kansaki);
+            s.set_disable_pinfu_tsumo(disable_pinfu_tsumo);
             s
         }
 
@@ -2738,6 +2741,36 @@ pub mod open_mahjong {
             }
         }
 
+        pub fn disable_pinfu_tsumo(&self) -> bool {
+            let mut mem =
+                ::core::mem::MaybeUninit::<<bool as ::flatbuffers::EndianScalar>::Scalar>::uninit();
+            // Safety:
+            // Created from a valid Table for this object
+            // Which contains a valid value in this slot
+            ::flatbuffers::EndianScalar::from_little_endian(unsafe {
+                ::core::ptr::copy_nonoverlapping(
+                    self.0[49..].as_ptr(),
+                    mem.as_mut_ptr() as *mut u8,
+                    ::core::mem::size_of::<<bool as ::flatbuffers::EndianScalar>::Scalar>(),
+                );
+                mem.assume_init()
+            })
+        }
+
+        pub fn set_disable_pinfu_tsumo(&mut self, x: bool) {
+            let x_le = ::flatbuffers::EndianScalar::to_little_endian(x);
+            // Safety:
+            // Created from a valid Table for this object
+            // Which contains a valid value in this slot
+            unsafe {
+                ::core::ptr::copy_nonoverlapping(
+                    &x_le as *const _ as *const u8,
+                    self.0[49..].as_mut_ptr(),
+                    ::core::mem::size_of::<<bool as ::flatbuffers::EndianScalar>::Scalar>(),
+                );
+            }
+        }
+
         pub fn unpack(&self) -> RuleT {
             RuleT {
                 enable_kuitan: self.enable_kuitan(),
@@ -2762,6 +2795,7 @@ pub mod open_mahjong {
                 initial_score: self.initial_score(),
                 kan_in_riichi: self.kan_in_riichi(),
                 enable_kansaki: self.enable_kansaki(),
+                disable_pinfu_tsumo: self.disable_pinfu_tsumo(),
             }
         }
     }
@@ -2790,6 +2824,7 @@ pub mod open_mahjong {
         pub initial_score: u32,
         pub kan_in_riichi: u32,
         pub enable_kansaki: bool,
+        pub disable_pinfu_tsumo: bool,
     }
     impl RuleT {
         pub fn pack(&self) -> Rule {
@@ -2816,6 +2851,7 @@ pub mod open_mahjong {
                 self.initial_score,
                 self.kan_in_riichi,
                 self.enable_kansaki,
+                self.disable_pinfu_tsumo,
             )
         }
     }

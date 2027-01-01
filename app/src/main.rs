@@ -310,7 +310,7 @@ impl Application for App {
                         if is_game_over {
                             self.state = AppState::HandEnded;
                             self.is_ryuukyoku = true;
-                            self.last_agari_players.clear();
+                            self.last_agari_players = state.nagare(&mut self.play_log);
                             self.show_modal("流局");
                         } else {
                             let _ = state.tsumo(&mut self.play_log);
@@ -457,7 +457,7 @@ impl Application for App {
                                 if is_game_over {
                                     self.state = AppState::HandEnded;
                                     self.is_ryuukyoku = true;
-                                    self.last_agari_players.clear();
+                                    self.last_agari_players = state.nagare(&mut self.play_log);
                                     self.show_modal("流局");
                                     Command::none()
                                 } else {
@@ -554,7 +554,8 @@ impl Application for App {
                 // Execute Ron
                 let state = &mut *std::ptr::addr_of_mut!(G_STATE);
 
-                if let Ok(agari) = state.ron_agari(&mut self.play_log, 0, 0, &self.sutehai) {
+                let loser = ((state.teban + state.player_len - 1) % state.player_len) as usize;
+                if let Ok(agari) = state.ron_agari(&mut self.play_log, 0, loser, &self.sutehai) {
                     self.state = AppState::HandEnded;
                     self.is_ryuukyoku = false;
                     self.last_agari_players = vec![0];
@@ -657,14 +658,7 @@ impl Application for App {
             Message::NextHand => unsafe {
                 let state = &mut *std::ptr::addr_of_mut!(G_STATE);
 
-                if self.is_ryuukyoku {
-                    state.next_kyoku(&self.last_agari_players, true);
-                } else {
-                    state.next_kyoku(&self.last_agari_players, false);
-                }
-
-                // Check Game Over
-                if state.bakaze > 1 {
+                if state.next_kyoku(&self.last_agari_players, self.is_ryuukyoku) {
                     // Game Over
                     self.state = AppState::GameFinished;
                     // Show Ranking
