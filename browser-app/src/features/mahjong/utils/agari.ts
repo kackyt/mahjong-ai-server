@@ -456,9 +456,12 @@ function checkYakuman(
 
 // 役判定ロジック
 export function checkYaku(player: Player, gameState: GameState, agariPai: Pai): AgariResult {
+  let maxResult: AgariResult = { score: 0, han: 0, fu: 0, yaku: [], yakuman: [], isYakuman: false };
+
   // 1. 全牌リスト
   let allPai = [...player.tehai, agariPai];
   for (const m of player.fuuro) {
+    if (!m.paiList?.[0]) return maxResult;
     allPai = [...allPai, ...m.paiList];
   }
   const handCounts = new Array(34).fill(0);
@@ -560,12 +563,10 @@ export function checkYaku(player: Player, gameState: GameState, agariPai: Pai): 
       const score = calculateScore(han, fu, false, player.isTsumo);
       return { score, han, fu, yaku, yakuman: [], isYakuman: false };
     }
-    return { score: 0, han: 0, fu: 0, yaku: [], yakuman: [], isYakuman: false };
+    return maxResult;
   }
 
   // 3. Max Result Loop
-  let maxResult: AgariResult = { score: 0, han: 0, fu: 0, yaku: [], yakuman: [], isYakuman: false };
-
   for (const pat of patterns) {
     const yaku: string[] = [];
     let han = 0;
@@ -762,7 +763,7 @@ export function checkYaku(player: Player, gameState: GameState, agariPai: Pai): 
     if (han === 0) continue;
     if (!gameState.rules.atozuke && !isMenzen && han === yakuhaiHan) {
       const first = player.fuuro.find((m) => m.type !== MentsuType.Ankan);
-      const n = first?.paiList[0].paiNum;
+      const n = first?.paiList?.[0]?.paiNum;
       if (n === undefined || (n < 31 && n !== 27 + gameState.bakaze && n !== 27 + player.wind)) {
         continue;
       }

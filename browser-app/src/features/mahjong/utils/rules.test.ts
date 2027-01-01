@@ -45,3 +45,10 @@ it("後付けなしでは役牌を鳴いた順序を確認する", () => {
   player.fuuro.reverse();
   expect(win(16).han).toBe(1);
 });
+
+it("後付けなしで最初の副露が空なら和了にしない", () => {
+  const { player, state, win } = hand([0,1,2, 6,6, 14,15], 2, 31);
+  state.rules.atozuke = false;
+  player.fuuro[0].paiList = [];
+  expect(win(16)).toMatchObject({ score: 0, han: 0 });
+});
