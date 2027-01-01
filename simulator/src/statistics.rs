@@ -3,26 +3,45 @@ use mahjong_core::{agari::Agari, mahjong_generated::open_mahjong::GameStateT};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+/// 対局全体の集計。並列実行の順序で結果が変わらないよう、率にせず整数の累計で保持する。
 #[derive(Default)]
 pub struct Stats {
+    /// 総局数（連荘を含む）
     pub rounds: i64,
+    /// 流局数
     pub draws: i64,
+    /// 席別の集計。起家から順に0〜3。一人打ちでは0だけを使う
     seats: [Seat; 4],
 }
+
+/// 1席分の累計。
 #[derive(Default)]
 struct Seat {
+    /// 和了数
     wins: i64,
+    /// 和了点の合計。本場と供託は含まない
     points: i64,
+    /// 和了した巡目の合計
     turns: i64,
+    /// 流局時に聴牌していた局数
     ready: i64,
+    /// 立直が成立した局数。宣言牌でロンされた局は含まない
     riichi: i64,
+    /// 副露した局数。同じ局で複数回鳴いても1と数える
     calls: i64,
+    /// 放銃した局数
     deal_ins: i64,
+    /// 役名ごとの和了数。JSONの出力順を固定するためBTreeMapを使う
     yaku: BTreeMap<String, i64>,
+    /// 1位から4位の回数
     ranks: [i64; 4],
+    /// 半荘終了時の持ち点の合計
     score: i64,
+    /// 開始点からの増減の合計
     net: i64,
 }
+
+/// 割合や平均を求める。和了や流局が一度もない場合に備え、分母ゼロは0とする。
 fn rate(n: i64, d: i64) -> f64 {
     if d == 0 {
         0.0
@@ -30,7 +49,9 @@ fn rate(n: i64, d: i64) -> f64 {
         n as f64 / d as f64
     }
 }
+
 impl Stats {
+    /// 和了した席の点数・巡目・役を加算する。
     pub fn win(&mut self, i: usize, a: Agari, turn: i64) {
         let p = &mut self.seats[i];
         p.wins += 1;
@@ -40,11 +61,15 @@ impl Stats {
             *p.yaku.entry(name).or_default() += 1;
         }
     }
+
+    /// 放銃を記録する。複数人にロンされても放銃は1局と数える。
     pub fn record_ron(&mut self, loser: usize, winners: &[usize]) {
         if !winners.is_empty() {
             self.seats[loser].deal_ins += 1;
         }
     }
+
+    /// 局の終了時に局数と各席の状態を記録する。`seats` は和了者、流局時は聴牌者。
     pub fn finish_round(&mut self, s: &GameStateT, draw: bool, seats: &[usize]) {
         self.rounds += 1;
         self.draws += draw as i64;
@@ -55,8 +80,11 @@ impl Stats {
             r.calls += (p.mentsu_len > 0) as i64;
         }
     }
+
+    /// 半荘の終了時に順位と収支を記録する。
     pub fn finish_game(&mut self, s: &GameStateT) {
         let mut order = [0, 1, 2, 3];
+        // 安定ソートなので、同点の場合は起家に近い席が上位になる。
         order.sort_by_key(|&i| std::cmp::Reverse(s.players[i].score));
         for (rank, i) in order.into_iter().enumerate() {
             let r = &mut self.seats[i];
@@ -65,6 +93,8 @@ impl Stats {
             r.net += i64::from(s.players[i].score) - i64::from(s.rule.initial_score);
         }
     }
+
+    /// 並列に実行した別の対局の集計を合算する。
     pub fn merge(mut self, b: Self) -> Self {
         self.rounds += b.rounds;
         self.draws += b.draws;
@@ -87,6 +117,8 @@ impl Stats {
         }
         self
     }
+
+    /// 席別の率と平均をJSONにする。`games` は半荘数で、順位と最終持ち点の分母に使う。
     pub fn players(&self, ais: &[Ai], games: i64) -> Vec<Value> {
         ais.iter()
             .enumerate()
@@ -108,6 +140,7 @@ impl Stats {
                     "riichi_rate": rate(p.riichi,n),
                     "yaku": yaku
                 });
+                // 他家がいないと成立しない指標は四人打ちだけに出力する。
                 if ais.len() == 4 {
                     let rank_sum = p
                         .ranks

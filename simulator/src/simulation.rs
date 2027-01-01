@@ -7,9 +7,11 @@ use mahjong_core::{
     mahjong_generated::open_mahjong::{GameStateT, PaiT},
     play_log::PlayLog,
 };
-use rand::{seq::SliceRandom, SeedableRng};
+use rand::{seq::SliceRandom, RngCore, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
+/// 局を識別する値から牌山を生成する。
+/// 場風・親・連荘回数をストリームに割り当て、連荘の有無が次の親の山に影響しないようにする。
 pub fn wall(seed: u64, wind: u32, dealer: u32, repeat: u32) -> Vec<u32> {
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     rng.set_stream((wind as u64) << 40 | (dealer as u64) << 32 | repeat as u64);
@@ -18,8 +20,8 @@ pub fn wall(seed: u64, wind: u32, dealer: u32, repeat: u32) -> Vec<u32> {
     ids
 }
 
-use rand::RngCore;
-
+/// 一人打ちは1局、四人打ちは半荘1回を最後まで進めて集計を返す。
+/// `shared` が true なら通常の共有山、false なら席別の個人山を使う。
 pub fn play(seed: u64, ais: &[Ai], shared: bool) -> Result<Stats> {
     let mut s = GameStateT::default();
     let mut log = PlayLog::new();
@@ -33,6 +35,7 @@ pub fn play(seed: u64, ais: &[Ai], shared: bool) -> Result<Stats> {
         s.load(&ids);
         s.start(&mut log);
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
+        // 最上位ビットで牌山と区別し、AIの乱数が山の生成と重ならないようにする。
         rng.set_stream(1 << 63 | (s.bakaze as u64) << 40 | (dealer as u64) << 32 | repeat as u64);
         let (draw, seats) = round(&mut s, &mut log, ais, rng.next_u64(), &mut stats)?;
         if ais.len() == 1 {
@@ -47,6 +50,7 @@ pub fn play(seed: u64, ais: &[Ai], shared: bool) -> Result<Stats> {
     Ok(stats)
 }
 
+/// 1局を進める。流局かどうかと、和了者（流局時は聴牌者）の席を返す。
 fn round(
     s: &mut GameStateT,
     log: &mut PlayLog,
@@ -85,6 +89,7 @@ fn round(
             let wins = s.ron_claims(log, who, &tile, &claims)?;
             let mut winners = Vec::new();
             for (i, a) in wins {
+                // ロンは次のツモを迎える巡目での和了と数える。
                 stats.win(i, a, turns[i] + 1);
                 winners.push(i);
             }
@@ -97,6 +102,7 @@ fn round(
     Ok((draw, seats))
 }
 
+/// 打牌し、捨てた牌とロンできる席を返す。ロンされず条件を満たせば立直する。
 fn discard(
     s: &mut GameStateT,
     log: &mut PlayLog,
@@ -135,7 +141,8 @@ fn discard(
     Ok((tile, claims))
 }
 
-// ポン優先。鳴いた後に一枚切ってもシャンテンが下がる場合だけ採用する。
+/// 鳴きを試し、成立したら true を返す。
+/// ポン優先。鳴いた後に一枚切ってもシャンテンが下がる場合だけ採用する。
 fn try_call(s: &mut GameStateT, log: &mut PlayLog, tile: &PaiT) -> Result<bool> {
     let next = s.teban as usize;
     for (i, chii) in [

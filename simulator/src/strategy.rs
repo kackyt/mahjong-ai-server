@@ -5,13 +5,19 @@ use mahjong_core::{
     shanten::PaiState,
 };
 use serde::Serialize;
+
+/// 席ごとに指定できる打牌AI。
 #[derive(Clone, Copy, Debug, clap::ValueEnum, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ai {
+    /// 期待値を探索する既存のAI
     Type4,
+    /// 打牌後のシャンテン数だけで選ぶ比較用のAI
     Baseline,
 }
 
+/// 打牌後のシャンテン数が最小になる牌の位置と、そのシャンテン数を返す。同点は先頭を選ぶ。
+/// 位置が手牌の枚数と等しい場合はツモ切りを表す。
 pub fn baseline(s: &GameStateT) -> (usize, i32) {
     let p = &s.players[s.teban as usize];
     let mut tiles = p.tehai[..p.tehai_len as usize].to_vec();
@@ -28,6 +34,8 @@ pub fn baseline(s: &GameStateT) -> (usize, i32) {
         .expect("打牌できる手牌")
 }
 
+/// 指定したAIで打牌の位置を決める。立直後は常にツモ切りする。
+/// `history` は固定長の河に収まらず退避した捨て牌。
 pub fn choose(s: &GameStateT, ai: Ai, seed: u64, history: &[Vec<PaiT>; 4]) -> Result<usize> {
     let p = &s.players[s.teban as usize];
     let len = p.tehai_len as usize;
