@@ -54,8 +54,7 @@ Rust製の麻雀AIおよびゲーム進行ロジックとReact製のモダンな
 - **Core**: `mahjong_core` (麻雀のコアロジック: 牌、役、点数計算)。
 - **Libraries**:
   - `game_lib`: ゲーム進行ライブラリ。
-  - `ai_bridge`: AI (DLL) 通信ブリッジ。
-  - `loadlibrary`: DLLロードユーティリティ。
+  - `ai_bridge`: まうじゃんプラグイン形式のインターフェース。
 - **Applications**:
   - `server`: 麻雀AIサーバー。
   - `ai_wasm`: WebAssembly用バインディング。

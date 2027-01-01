@@ -17,14 +17,12 @@ jobs:
     - name: install
       run: |
         sudo apt-get update
-        sudo apt-get install -y cmake gdb strace libssl-dev pkg-config build-essential libglib2.0-dev libgtk-3-dev libsoup-3.0-dev libwebkit2gtk-4.1-dev libc6-dev-i386 gcc-multilib \
+        sudo apt-get install -y cmake gdb strace libssl-dev pkg-config build-essential libglib2.0-dev libgtk-3-dev libsoup-3.0-dev libwebkit2gtk-4.1-dev \
         libxdo-dev \
         libssl-dev \
         libayatana-appindicator3-dev \
         librsvg2-dev
     - uses: actions/checkout@v4
-      with:
-        submodules: recursive
       
     - name: Install latest stable
       uses: dtolnay/rust-toolchain@stable
@@ -38,10 +36,10 @@ jobs:
       run: cargo fmt --all -- --check
 
     - name: Run cargo clippy
-      run: cargo clippy --workspace --exclude loadlibrary -- -D warnings
+      run: cargo clippy --workspace -- -D warnings
 
     - name: Run cargo check
-      run: cargo check --workspace --all-targets --exclude loadlibrary
+      run: cargo check --workspace --all-targets
 
     - name: Run cargo test
-      run: cargo test --workspace --all-targets --exclude loadlibrary -- --skip test_ai_logic
+      run: cargo test --workspace --all-targets -- --skip test_ai_logic

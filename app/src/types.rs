@@ -7,7 +7,6 @@ pub enum Message {
     FontLoaded,
     ShowModal(String),
     HideModal,
-    SelectAI(usize, String),
     AICommand(u32),
     SelectMode(GameMode),
     Ron,

@@ -11,12 +11,10 @@ graph TD
     subgraph Libraries
         game_lib["game_lib"] --> mahjong_core
         ai_dll["ai_dll"] --> proc_macros["proc_macros"]
-        loadlibrary["loadlibrary"]
     end
 
     subgraph Bridges
         ai_bridge["ai_bridge"] --> mahjong_core
-        ai_bridge -.-> loadlibrary
     end
 
     subgraph Applications
@@ -34,8 +32,7 @@ graph TD
 
 - **mahjong_core**: 麻雀のコアロジック（牌、役判定、点数計算など）を提供します。
 - **game_lib**: `mahjong_core` を使用したゲーム進行ライブラリ（詳細要確認）。
-- **ai_bridge**: AI（DLL）と通信するためのブリッジライブラリ。
-- **loadlibrary**: DLL読み込みのためのユーティリティ。
+- **ai_bridge**: まうじゃんプラグイン形式のインターフェースを提供するブリッジライブラリ。
 - **server**: 麻雀AIサーバーのメインプログラム。
 - **app**: GUIアプリケーション（Iced使用）。
 - **sample**: サンプルアプリケーション。
