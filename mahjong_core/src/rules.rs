@@ -73,6 +73,15 @@ impl PlayerT {
             .any(|p| waits.contains(&p.pai_num))
     }
 
+    /// 固定長の河から退避した捨て牌によるフリテンを判定する。
+    pub fn furiten_with_extra(&self, extra: &[PaiT]) -> bool {
+        if extra.is_empty() {
+            return false;
+        }
+        let w = waits(self.hand(), self.calls());
+        extra.iter().any(|tile| w.contains(&tile.pai_num))
+    }
+
     pub(crate) fn kuikae(&self, n: u8) -> bool {
         if self.is_tsumo {
             return false;

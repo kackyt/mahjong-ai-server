@@ -10,3 +10,7 @@ mahjong_core = { path = "../mahjong_core", features = ["load-pailist"] }
 mahjong_ai = { path = "../mahjong_ai" }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
+
+rand = "0.9"
+rand_chacha = "0.9"
+rayon = "1.8"

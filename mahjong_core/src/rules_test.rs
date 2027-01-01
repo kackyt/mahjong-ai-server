@@ -394,3 +394,73 @@ fn shanten_ignores_tiles_left_behind_by_calls() {
     // 残りは123萬と3索単騎の聴牌
     assert_eq!(s.players[0].shanten(), 0);
 }
+
+#[test]
+fn duplicate_refills_from_dead_wall_without_crossing_seats() {
+    let mut s = game();
+    let mut log = PlayLog::new();
+    s.load(&(0..136).collect::<Vec<_>>());
+    s.start(&mut log);
+    assert_eq!(s.remain(), 70);
+    let mut used = std::collections::BTreeSet::from([0, 5, 10, 11, 12, 13]);
+    for p in &s.players {
+        for t in p.hand() {
+            assert!(used.insert(t.get_pai_id()));
+        }
+    }
+    for (i, n) in [19, 18, 15, 18].into_iter().enumerate() {
+        for j in 0..n {
+            s.teban = i as u32;
+            s.tsumo(&mut log).unwrap();
+            let id = s.players[i].tsumohai.get_pai_id();
+            assert!(used.insert(id), "重複 {id}");
+            if j == 0 {
+                assert_eq!(id, [27, 58, 88, 118][i]);
+            }
+            if j >= [18, 17, 17, 18][i] {
+                assert!(id < 10);
+            }
+            s.sutehai(&mut log, 13, false).unwrap();
+        }
+    }
+    assert_eq!(s.remain(), 0);
+    assert_eq!(
+        s.evaluate_post_draw_status(),
+        crate::game_process::PostDrawAction::Ryuukyoku
+    );
+}
+
+#[test]
+fn calls_preserve_duplicate_draws() {
+    for who in [1, 2] {
+        let mut s = game();
+        let mut log = PlayLog::new();
+        let mut ids: Vec<_> = (0..136).collect();
+        ids.swap(27, 0);
+        ids.swap(45, 4);
+        ids.swap(46, 8);
+        ids.swap(75, 1);
+        ids.swap(76, 2);
+        s.load(&ids);
+        s.start(&mut log);
+        s.tsumo(&mut log).unwrap();
+        let tile = s.sutehai(&mut log, 13, false).unwrap();
+        let before = s.remain();
+        let meld = if who == 1 {
+            s.check_chii(1, &tile)
+        } else {
+            s.check_pon(2, &tile)
+        }
+        .remove(0);
+        s.operate_fulo(&mut log, who, meld).unwrap();
+        s.sutehai(&mut log, 0, false).unwrap();
+        assert_eq!(s.remain(), before);
+        assert_eq!(s.teban, who as u32 + 1);
+        for _ in 0..4 {
+            let i = s.teban as usize;
+            s.tsumo(&mut log).unwrap();
+            assert_eq!(s.players[i].tsumohai.get_pai_id(), [28, 58, 88, 118][i]);
+            s.sutehai(&mut log, 13, false).unwrap();
+        }
+    }
+}
