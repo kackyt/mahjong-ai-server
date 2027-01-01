@@ -58,6 +58,15 @@ impl PlayerT {
     pub(crate) fn calls(&self) -> &[MentsuT] {
         &self.mentsu[..self.mentsu_len as usize]
     }
+    /// 手牌(ツモ牌を含む)と副露数から求めたシャンテン数。和了形なら -1。
+    pub fn shanten(&self) -> i32 {
+        // tehai の tehai_len 以降には副露で詰める前の牌が残るため、有効な範囲だけを数える
+        let mut tiles = self.hand().to_vec();
+        if self.is_tsumo {
+            tiles.push(self.tsumohai.clone());
+        }
+        PaiState::from(&tiles).get_shanten(self.mentsu_len as usize)
+    }
     pub(crate) fn furiten(&self, waits: &[u8]) -> bool {
         self.kawahai[..self.kawahai_len as usize]
             .iter()

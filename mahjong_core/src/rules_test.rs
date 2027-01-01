@@ -367,3 +367,30 @@ fn riichi_kan_cannot_use_up_a_winning_tile() {
     s.players[0].is_riichi = true;
     assert!(s.check_ankan(0).is_empty());
 }
+
+#[test]
+fn shanten_ignores_tiles_left_behind_by_calls() {
+    let mut s = game();
+    let mut log = PlayLog::new();
+    hand(
+        &mut s,
+        0,
+        &[0, 1, 2, 10, 13, 16, 20, 22, 22, 24, 24, 26, 26],
+    );
+
+    // 3回ポンして、そのたびに余り牌を1枚切る
+    for (called, discard) in [(22, 10), (24, 13), (26, 16)] {
+        s.teban = 2;
+        let meld = s.check_pon(0, &tile(called)).remove(0);
+        s.operate_fulo(&mut log, 0, meld).unwrap();
+        let index = s.players[0]
+            .hand()
+            .iter()
+            .position(|p| p.pai_num == discard)
+            .unwrap();
+        s.sutehai(&mut log, index, false).unwrap();
+    }
+
+    // 残りは123萬と3索単騎の聴牌
+    assert_eq!(s.players[0].shanten(), 0);
+}
