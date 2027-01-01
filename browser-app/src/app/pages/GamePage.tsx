@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { css } from "../../../styled-system/css";
 import { GameLayout } from "../../components/layouts/GameLayout";
 import { Button } from "../../components/ui/Button";
@@ -20,6 +20,8 @@ export const GamePage = () => {
     tryRiichiDiscard,
     nextHand,
   } = useGame();
+  const rulesDialog = useRef<HTMLDialogElement>(null);
+  const [rules, setRules] = useState(gameState.rules);
   const player = gameState.players[0];
 
   const { isReady, getDiscard } = useAi();
@@ -114,6 +116,28 @@ export const GamePage = () => {
           >
             Reset
           </Button>
+          <Button onClick={() => {
+            setRules(gameState.rules);
+            setIsAutoPlay(false);
+            rulesDialog.current?.showModal();
+          }}>ルール</Button>
+          <dialog ref={rulesDialog} style={{ margin: "auto", padding: 24, borderRadius: 12 }}>
+            <form method="dialog">
+              <h3>対局ルール</h3>
+              {([["kuitan", "喰いタン"], ["atozuke", "後付け"], ["pinfuTsumo", "平和ツモ"]] as const)
+                .map(([key, label]) => (
+                  <label key={key} style={{ display: "block", marginBlock: 12 }}>
+                    <input type="checkbox" checked={rules[key]}
+                      onChange={(e) => setRules({ ...rules, [key]: e.target.checked })} />
+                    {" "}{label}あり
+                  </label>
+                ))}
+              <p>適用すると点数をリセットします。</p>
+              <button type="submit">キャンセル</button>
+              <button type="submit" style={{ marginLeft: 16, fontWeight: "bold" }}
+                onClick={() => initGame(rules)}>適用して新規対局</button>
+            </form>
+          </dialog>
           <Button
             onClick={() => setIsAutoPlay(!isAutoPlay)}
             className={css({
@@ -273,7 +297,7 @@ export const GamePage = () => {
           Next Hand
         </Button>
         <Button
-          onClick={initGame}
+          onClick={() => initGame()}
           className={css({ fontSize: "1.0rem", padding: "10px 20px", backgroundColor: "gray.600" })}
         >
           New Game (Reset)

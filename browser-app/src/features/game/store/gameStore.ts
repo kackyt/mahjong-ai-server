@@ -1,11 +1,11 @@
 import { create } from "zustand";
-import type { GameState } from "../../mahjong/types";
+import type { GameRules, GameState } from "../../mahjong/types";
 import { GameProcess } from "../utils/game_process";
 
 interface GameStore {
   gameProcess: GameProcess;
   gameState: GameState;
-  initGame: () => void;
+  initGame: (rules?: GameRules) => void;
   dahai: (index: number) => void;
   tsumo: () => void; // Usually auto, but for debugging?
   agari: () => void;
@@ -24,7 +24,8 @@ export const useGameStore = create<GameStore>((set, _get) => {
     gameState: process.state,
     riichiMode: false,
 
-    initGame: () => {
+    initGame: (rules) => {
+      if (rules) process.rules = { ...rules };
       process.initGame();
       set({ gameState: { ...process.state }, riichiMode: false });
     },

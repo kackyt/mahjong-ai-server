@@ -71,6 +71,7 @@ pub struct MahjongWorld {
 impl MahjongWorld {
     /// 指定されたプレイヤー人数で新しい世界を作成します
     pub fn new(player_len: usize) -> Self {
+        let rule = RuleT::standard();
         let mut world = World::new();
         let mut players = Vec::new();
 
@@ -84,7 +85,7 @@ impl MahjongWorld {
                 DiscardPile { tiles: Vec::new() },
                 Fulo { mentsu: Vec::new() },
                 Score {
-                    score: ScorePoint(25000),
+                    score: ScorePoint(rule.initial_score as i32),
                 },
                 Wind { wind: WindIndex(0) },
                 RiichiStatus {
@@ -117,7 +118,7 @@ impl MahjongWorld {
                 dora_len: DoraLen(0),
                 uradora_len: DoraLen(0),
                 is_non_duplicate: false,
-                rule: RuleT::default(),
+                rule,
                 taku: TakuT::default(),
                 taku_cursol: TakuCursolPos(0),
             },

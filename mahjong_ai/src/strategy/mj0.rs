@@ -52,8 +52,7 @@ pub fn mj0_simulate(
     let myself = &game_state.players[game_state.teban as usize];
 
     // My Hand
-    for i in 0..myself.tehai_len as usize {
-        let pai = &myself.tehai[i];
+    for pai in &myself.tehai[..myself.tehai_len as usize] {
         if (pai.pai_num as usize) < 34 && wall_counts[pai.pai_num as usize] > 0 {
             wall_counts[pai.pai_num as usize] -= 1;
         }
@@ -63,10 +62,8 @@ pub fn mj0_simulate(
     }
 
     // My Melds
-    for i in 0..myself.mentsu_len as usize {
-        let m = &myself.mentsu[i];
-        for j in 0..m.pai_len as usize {
-            let p = &m.pai_list[j];
+    for m in &myself.mentsu[..myself.mentsu_len as usize] {
+        for p in &m.pai_list[..m.pai_len as usize] {
             if (p.pai_num as usize) < 34 && wall_counts[p.pai_num as usize] > 0 {
                 wall_counts[p.pai_num as usize] -= 1;
             }
@@ -79,8 +76,7 @@ pub fn mj0_simulate(
 
     for (pidx, player) in game_state.players.iter().enumerate() {
         // Kawa
-        for i in 0..player.kawahai_len as usize {
-            let k = &player.kawahai[i];
+        for k in &player.kawahai[..player.kawahai_len as usize] {
             if (k.pai_num as usize) < 34 {
                 if wall_counts[k.pai_num as usize] > 0 {
                     wall_counts[k.pai_num as usize] -= 1;
@@ -92,10 +88,8 @@ pub fn mj0_simulate(
 
         // Melds (Opponents)
         if pidx != game_state.teban as usize {
-            for i in 0..player.mentsu_len as usize {
-                let m = &player.mentsu[i];
-                for j in 0..m.pai_len as usize {
-                    let p = &m.pai_list[j];
+            for m in &player.mentsu[..player.mentsu_len as usize] {
+                for p in &m.pai_list[..m.pai_len as usize] {
                     if (p.pai_num as usize) < 34 && wall_counts[p.pai_num as usize] > 0 {
                         wall_counts[p.pai_num as usize] -= 1;
                     }
@@ -113,8 +107,8 @@ pub fn mj0_simulate(
     }
 
     // 3. Remove Dora Indicators
-    for i in 0..game_state.dora_len as usize {
-        let ind = game_state.taku.n5[i].pai_num as usize;
+    for dora in &game_state.taku.n5[..game_state.dora_len as usize] {
+        let ind = dora.pai_num as usize;
         if ind < 34 && wall_counts[ind] > 0 {
             wall_counts[ind] -= 1;
         }

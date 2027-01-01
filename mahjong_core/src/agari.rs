@@ -36,6 +36,10 @@ pub struct AgariState {
     pub n_zihai: i32,
     pub tanki: bool,
     pub pinfu: bool,
+    pub enable_kuitan: bool,
+    pub kiriage: bool,
+    pub two_han: bool,
+    pub restrict_yakuhai: bool,
     pub kokushi: bool,
     pub churen: bool,
     pub bakaze: u32,
@@ -146,6 +150,7 @@ pub fn add_machi_to_mentsu(mentsu: &[Vec<Mentsu>], p: &Pai) -> Vec<Vec<Mentsu>> 
                             let mut mentsu_t = mentsu.unpack();
                             let pai = &mut mentsu_t.pai_list[pos.1];
                             pai.flag = MentsuFlag::FLAG_AGARI;
+                            pai.id = p.id();
 
                             mentsu_t.pack()
                         } else {
@@ -222,12 +227,24 @@ impl AgariBehavior for GameStateT {
             churen: false,
             tanki: false,
             pinfu: false,
+            enable_kuitan: self.rule.enable_kuitan,
+            kiriage: self.rule.enable_kiriage,
+            two_han: self.rule.enable_ryanhan_shibari && self.tsumobou >= 5,
+            restrict_yakuhai: false,
             bakaze: self.bakaze,
             zikaze: self.get_zikaze(who),
         };
 
-        if !fulo.is_empty() {
+        // 暗槓を除く最初の鳴きが役牌なら、後付けなしでも役が確定する。
+        if let Some(first) = fulo
+            .iter()
+            .find(|m| m.mentsu_type() != MentsuType::TYPE_ANKAN)
+        {
             agari.menzen = false;
+            let n = first.pai_list().get(0).pai_num();
+            let yakuhai = n >= 31 || n == 27 + self.bakaze as u8 || n == 27 + agari.zikaze as u8;
+            agari.restrict_yakuhai =
+                (!self.rule.enable_atozuke || self.rule.enable_kansaki) && !yakuhai;
         }
 
         // 国士無双の判定
@@ -254,10 +271,10 @@ impl AgariBehavior for GameStateT {
                         agari.fu += 2;
                     }
                     if num >= 27 {
-                        if (num % 7) == self.bakaze as u8 {
+                        if (num - 27) == self.bakaze as u8 {
                             agari.fu += 2;
                         }
-                        if (num % 7) == agari.zikaze as u8 {
+                        if (num - 27) == agari.zikaze as u8 {
                             agari.fu += 2;
                         }
                         if num >= 31 {
@@ -499,7 +516,8 @@ impl AgariBehavior for GameStateT {
             // チートイツ
             agari.fu = 25;
         } else {
-            agari.pinfu = agari.menzen && agari.fu == 20;
+            agari.pinfu =
+                agari.menzen && agari.fu == 20 && (!agari.tsumo || !self.rule.disable_pinfu_tsumo);
 
             if agari.tsumo {
                 if !agari.pinfu {
@@ -535,7 +553,11 @@ impl AgariBehavior for GameStateT {
     ) -> Vec<(String, i32)> {
         let mut ret = Vec::new();
         let dora_pais = self.get_dora();
-        let uradora_pais = self.get_uradora();
+        let uradora_pais = match self.rule.uradora_type {
+            1 => &self.get_uradora()[..self.get_uradora().len().min(1)],
+            2.. => self.get_uradora(),
+            _ => &[],
+        };
         let player = &self.players[who];
 
         let dora_num = mentsu
@@ -568,6 +590,34 @@ impl AgariBehavior for GameStateT {
                 .unwrap_or(0),
             false => 0,
         };
+
+        // 面子分解で手牌の個体IDは失われるため、手牌は実牌から数える。
+        if self.rule.aka_type != 0 {
+            let concealed = player
+                .hand()
+                .iter()
+                .filter(|p| self.rule.is_red(p.pai_num, p.id))
+                .count();
+            let exposed_and_win = fulo
+                .iter()
+                .map(|m| (m, true))
+                .chain(mentsu.iter().map(|m| (m, false)))
+                .map(|(m, open)| {
+                    m.pai_list()
+                        .iter()
+                        .take(m.pai_len() as usize)
+                        .filter(|p| {
+                            self.rule.is_red(p.pai_num(), p.id())
+                                && (p.flag() == MentsuFlag::FLAG_AGARI || open)
+                        })
+                        .count()
+                })
+                .sum::<usize>();
+            let red = concealed + exposed_and_win;
+            if red > 0 {
+                ret.push(("赤ドラ".to_string(), red as i32));
+            }
+        }
 
         if dora_num > 0 {
             ret.push(("ドラ".to_string(), dora_num as i32));
@@ -623,7 +673,7 @@ fn is_menzen_tsumo(state: &AgariState) -> Option<(String, i32)> {
 }
 
 fn is_tanyao(state: &AgariState) -> Option<(String, i32)> {
-    if state.n_yaochu == 0 {
+    if state.n_yaochu == 0 && (state.menzen || state.enable_kuitan) {
         Some(("断么九".to_string(), 1))
     } else {
         None
@@ -1051,11 +1101,6 @@ impl AgariState {
             is_menzen_tsumo,
             is_tanyao,
             is_pinfu,
-            is_bakaze,
-            is_zikaze,
-            is_haku,
-            is_hatsu,
-            is_chun,
             is_iipeikou,
             is_sanshoku_doushun,
             is_ittsu,
@@ -1082,14 +1127,25 @@ impl AgariState {
             is_churen,
         ];
 
-        check_list.iter().flat_map(|f| f(self)).collect()
+        let mut yaku: Vec<_> = check_list.iter().filter_map(|f| f(self)).collect();
+        if !self.restrict_yakuhai || !yaku.is_empty() {
+            let honors = [is_bakaze, is_zikaze, is_haku, is_hatsu, is_chun];
+            yaku.extend(honors.iter().filter_map(|f| f(self)));
+        }
+        yaku
     }
 
     /// 上がり点を計算します
     pub fn get_agari(&self, yaku: &[(String, i32)]) -> Agari {
         let mut agari = Agari::default();
 
-        if yaku.is_empty() {
+        let required = if self.two_han { 2 } else { 1 };
+        let base_han: i32 = yaku
+            .iter()
+            .filter(|(name, _)| !matches!(name.as_str(), "ドラ" | "裏ドラ" | "赤ドラ"))
+            .map(|(_, han)| *han)
+            .sum();
+        if base_han < required && !yaku.iter().any(|(_, han)| *han < 0) {
             return agari;
         }
 
@@ -1115,6 +1171,8 @@ impl AgariState {
                 16000
             } else if han >= 6 {
                 12000
+            } else if self.kiriage && matches!((han, self.fu), (4, 30) | (3, 60)) {
+                8000
             } else {
                 let base = (((agari.fu << (4 + han)) + 99) / 100) * 100;
                 8000.min(base)
@@ -1122,5 +1180,75 @@ impl AgariState {
         }
 
         agari
+    }
+}
+
+#[cfg(test)]
+mod rule_tests {
+    use super::*;
+    use crate::mahjong_generated::open_mahjong::{MentsuPai, RuleT};
+
+    fn group(kind: MentsuType, n: u8) -> Mentsu {
+        let mut tiles = [MentsuPai::new(n, 0, MentsuFlag::FLAG_NONE); 4];
+        if kind == MentsuType::TYPE_SHUNTSU {
+            tiles[1].set_pai_num(n + 1);
+            tiles[2].set_pai_num(n + 2);
+        }
+        let len = if kind == MentsuType::TYPE_ATAMA { 2 } else { 3 };
+        Mentsu::new(&tiles, len, kind)
+    }
+
+    #[test]
+    fn pinfu_tsumo_and_rule_roundtrip() {
+        let mut game = GameStateT::default();
+        game.rule = RuleT::standard();
+        let hand = [0, 11, 19, 14].map(|n| group(MentsuType::TYPE_SHUNTSU, n));
+        let mut hand = hand.to_vec();
+        hand.push(group(MentsuType::TYPE_ATAMA, 6));
+        assert_eq!(game.get_agari(0, &hand, &[], false).fu, 20);
+        game.rule.disable_pinfu_tsumo = true;
+        game.rule = game.rule.pack().unpack();
+        let tsumo = game.get_agari(0, &hand, &[], false);
+        assert!(!tsumo.pinfu);
+        assert_eq!(tsumo.fu, 30);
+        assert!(game.get_agari(0, &hand, &[], true).pinfu);
+    }
+
+    #[test]
+    fn open_hand_rules() {
+        let mut game = GameStateT::default();
+        game.rule = RuleT::standard();
+        let hand = [
+            group(MentsuType::TYPE_ATAMA, 6),
+            group(MentsuType::TYPE_SHUNTSU, 11),
+            group(MentsuType::TYPE_SHUNTSU, 19),
+            group(MentsuType::TYPE_SHUNTSU, 14),
+        ];
+        let pon = group(MentsuType::TYPE_KOUTSU, 2);
+        let white = group(MentsuType::TYPE_KOUTSU, 31);
+        assert!(is_tanyao(&game.get_agari(0, &hand, &[pon], true)).is_some());
+        game.rule.enable_kuitan = false;
+        assert!(game
+            .get_agari(0, &hand, &[pon], true)
+            .get_yaku_list()
+            .is_empty());
+        let hand = &hand[..3];
+        assert_eq!(
+            game.get_agari(0, hand, &[pon, white], true)
+                .get_yaku_list()
+                .len(),
+            1
+        );
+        game.rule.enable_atozuke = false;
+        assert!(game
+            .get_agari(0, hand, &[pon, white], true)
+            .get_yaku_list()
+            .is_empty());
+        assert_eq!(
+            game.get_agari(0, hand, &[white, pon], true)
+                .get_yaku_list()
+                .len(),
+            1
+        );
     }
 }

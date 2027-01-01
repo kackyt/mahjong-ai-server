@@ -1,4 +1,4 @@
-import { type GameState, type Pai, type Player, MentsuType } from "../../mahjong/types";
+import { defaultRules, type GameRules, type GameState, type Pai, type Player, MentsuType } from "../../mahjong/types";
 import { checkYaku } from "../../mahjong/utils/agari";
 import { PaiState } from "../../mahjong/utils/shanten";
 
@@ -8,7 +8,7 @@ import { PaiState } from "../../mahjong/utils/shanten";
 export class GameProcess {
   state: GameState;
 
-  constructor() {
+  constructor(public rules: GameRules = { ...defaultRules }) {
     this.state = this.createEmptyState();
   }
 
@@ -20,6 +20,7 @@ export class GameProcess {
     oya = 0
   ): GameState {
     return {
+      rules: { ...this.rules },
       players: [],
       yama: [],
       dora: [],

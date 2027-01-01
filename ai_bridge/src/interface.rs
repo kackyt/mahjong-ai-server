@@ -36,7 +36,7 @@ pub type MJPInterfaceFuncP = unsafe extern "system" fn(*mut c_void, usize, usize
 fn get_rule(state: &GameStateT, idx: u32) -> u32 {
     match idx {
         MJRL_KUITAN => state.rule.enable_kuitan as u32,
-        MJRL_KANSAKI => state.rule.enable_kansaki as u32,
+        MJRL_KANSAKI => (state.rule.enable_kansaki || !state.rule.enable_atozuke) as u32,
         MJRL_PAO => state.rule.enable_pao as u32,
         MJRL_MOCHITEN => state.rule.initial_score,
         MJRL_BUTTOBI => state.rule.enable_tobi as u32,
@@ -76,7 +76,8 @@ fn get_rule(state: &GameStateT, idx: u32) -> u32 {
         MJRL_DORAPLUS => 0,
         MJRL_FURITENREACH => state.rule.furiten_riichi_type,
         MJRL_KARATEN => state.rule.enable_keiten as u32,
-        MJRL_PINZUMO => 1,
+        MJRL_PINZUMO => (!state.rule.disable_pinfu_tsumo) as u32,
+        crate::bindings::MJRL_RON => state.rule.double_ron_type,
         MJRL_NOTENOYANAGARE => state.rule.oyanagare_type,
         MJRL_KANINREACH => state.rule.kan_in_riichi,
         MJRL_TOPOYAAGARIEND => state.rule.enable_agariyame as u32,
@@ -398,8 +399,8 @@ unsafe fn mjsend_message_impl(
             let player = &taku.players[idx];
             let mut p: *mut u32 = std::ptr::with_exposed_provenance_mut::<u32>(param2);
 
-            for i in 0..player.kawahai_len as usize {
-                *p = player.kawahai[i].pai_num as u32;
+            for tile in &player.kawahai[..player.kawahai_len as usize] {
+                *p = tile.pai_num as u32;
                 p = p.add(1);
             }
 
@@ -411,10 +412,10 @@ unsafe fn mjsend_message_impl(
             let mut p: *mut MJIKawahai =
                 std::ptr::with_exposed_provenance_mut::<MJIKawahai>(param2);
 
-            for i in 0..player.kawahai_len as usize {
+            for tile in &player.kawahai[..player.kawahai_len as usize] {
                 let kawa_ref = &mut *p;
 
-                kawa_ref.hai = player.kawahai[i].pai_num as u16;
+                kawa_ref.hai = tile.pai_num as u16;
                 kawa_ref.state = 0;
                 p = p.add(1);
             }
@@ -450,6 +451,14 @@ unsafe fn mjsend_message_impl(
                 .chain(player.kawahai[0..player.kawahai_len as usize].iter())
                 .chain(taku.get_dora())
                 .chain(player.get_tsumohai().iter())
+                .chain(
+                    taku.players[..taku.player_len as usize]
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| *i != taku.teban as usize)
+                        .flat_map(|(_, p)| p.tehai[..p.tehai_len as usize].iter())
+                        .filter(|tile| taku.rule.is_glass(tile)),
+                )
                 .filter(|x| x.pai_num == param1 as u8)
                 .count()
         }
@@ -494,4 +503,26 @@ pub unsafe fn mjsend_message(
 ) -> usize {
     let mut pstate = PaiState::default();
     mjsend_message_impl(inst, message, param1, param2, &mut pstate)
+}
+
+#[cfg(test)]
+mod rule_tests {
+    use super::*;
+    use mahjong_core::mahjong_generated::open_mahjong::RuleT;
+
+    #[test]
+    fn reports_current_game_rules() {
+        let mut state = GameStateT {
+            rule: RuleT::standard(),
+            ..Default::default()
+        };
+        assert_eq!(get_rule(&state, MJRL_PINZUMO), 1);
+        assert_eq!(get_rule(&state, MJRL_KANSAKI), 0);
+        state.rule.disable_pinfu_tsumo = true;
+        state.rule.enable_atozuke = false;
+        state.rule.double_ron_type = 1;
+        assert_eq!(get_rule(&state, MJRL_PINZUMO), 0);
+        assert_eq!(get_rule(&state, MJRL_KANSAKI), 1);
+        assert_eq!(get_rule(&state, crate::bindings::MJRL_RON), 1);
+    }
 }

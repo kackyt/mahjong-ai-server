@@ -107,6 +107,7 @@ struct Rule {
     initial_score: uint;
     kan_in_riichi: uint;
     enable_kansaki: bool;
+    disable_pinfu_tsumo: bool; // 旧データのゼロ埋め領域では平和ツモあり
 }
 
 struct GameState {

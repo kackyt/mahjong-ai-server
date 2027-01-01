@@ -46,7 +46,16 @@ export interface Player {
   shanten: number;
 }
 
+export interface GameRules {
+  kuitan: boolean;
+  atozuke: boolean;
+  pinfuTsumo: boolean;
+}
+
+export const defaultRules: GameRules = { kuitan: true, atozuke: true, pinfuTsumo: true };
+
 export interface GameState {
+  rules: GameRules;
   players: Player[];
   yama: Pai[];
   dora: Pai[];
