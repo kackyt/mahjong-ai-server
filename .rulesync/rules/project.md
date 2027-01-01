@@ -20,9 +20,8 @@ Rustを使用して開発します。
 
 # ディレクトリ構成
 
-- app (icedを使ったネイティブアプリ dll検証用)
+- app (icedを使ったネイティブアプリ)
 - browser-app (Tauriを使ったネイティブアプリ)
-- loadlibrary (Windows dllを読み込むcrate)
 - ai_bridge (まうじゃんプラグイン実装)
 - ai_dll (ai dll作成基盤)
 - ai_wasm (ai wasm作成基盤)

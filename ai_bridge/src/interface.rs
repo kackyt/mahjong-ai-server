@@ -25,8 +25,6 @@ use crate::bindings::{
     MJRL_WAREME, MJR_NOTCARED,
 };
 
-extern crate libc;
-
 // スレッドセーフではない
 pub static mut G_STATE: Lazy<GameStateT> = Lazy::new(Default::default);
 // G_REGISTRY is defined in registry.rs
