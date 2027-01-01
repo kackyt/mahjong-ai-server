@@ -1,5 +1,8 @@
+mod simulation;
+mod statistics;
+mod strategy;
 use anyhow::Result;
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use mahjong_ai::evaluator::eval_sutehai;
 use mahjong_core::{
     load_pailist::load_pailist,
@@ -7,9 +10,18 @@ use mahjong_core::{
     play_log::PlayLog,
     shanten::PaiState,
 };
+use rayon::prelude::*;
 use serde::Serialize;
 use std::fs::File;
 use std::io::Write;
+use strategy::Ai;
+
+#[derive(Debug, Clone, Copy, ValueEnum, Serialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Wall {
+    Duplicate,
+    Shared,
+}
 
 #[derive(Parser, Debug)]
 #[command(author, about, version)]
@@ -18,8 +30,22 @@ struct Command {
     pai_list_file: Option<String>,
     #[arg(short, long, default_value_t = 0)]
     index: usize,
-    #[arg(long, default_value_t = 1, value_parser = validate_players)]
-    players: usize,
+    /// 従来モードでは人数、4p では東南西北のAIをカンマ区切りで指定
+    #[arg(long)]
+    players: Option<String>,
+    /// 統計モード。省略時は従来の単局ログ出力
+    #[arg(long,value_parser=["1p","4p"], conflicts_with_all=["pai_list_file","log_file","index"])]
+    mode: Option<String>,
+    #[arg(long, requires = "mode", default_value_t = 0)]
+    seed: u64,
+    #[arg(long,requires="mode",default_value_t=1,value_parser=clap::value_parser!(u32).range(1..))]
+    games: u32,
+    #[arg(long, requires = "mode", conflicts_with = "players")]
+    ai: Option<Ai>,
+    #[arg(long, requires = "mode")]
+    wall: Option<Wall>,
+    #[arg(long, requires = "mode")]
+    output: Option<std::path::PathBuf>,
     #[arg(short, long, default_value = "simulator_log.jsonl")]
     log_file: String,
 }
@@ -44,15 +70,61 @@ struct ActionLog {
     action_type: String,
 }
 
+fn simulate(args: &Command, mode: &str) -> Result<()> {
+    let solo = mode == "1p";
+    anyhow::ensure!(
+        !solo || (args.players.is_none() && args.wall.is_none()),
+        "1pでは--playersと--wallは指定できません"
+    );
+    let ais = if let Some(names) = &args.players {
+        let list = names
+            .split(',')
+            .map(|v| Ai::from_str(v.trim(), false).map_err(anyhow::Error::msg))
+            .collect::<Result<Vec<_>>>()?;
+        anyhow::ensure!(list.len() == 4, "--players には4席分のAIを指定してください");
+        list
+    } else {
+        vec![args.ai.unwrap_or(Ai::Type4); if solo { 1 } else { 4 }]
+    };
+    let wall = args.wall.unwrap_or(Wall::Duplicate);
+    anyhow::ensure!(
+        args.seed.checked_add(u64::from(args.games - 1)).is_some(),
+        "シードの範囲が上限を超えています"
+    );
+    let stats = (0..args.games)
+        .into_par_iter()
+        .map(|i| {
+            let seed = args.seed + u64::from(i);
+            simulation::play(seed, &ais, wall == Wall::Shared)
+                .map_err(|e| e.context(format!("seed={seed}")))
+        })
+        .try_reduce(statistics::Stats::default, |a, b| Ok(a.merge(b)))?;
+    let summary = serde_json::json!({
+        "mode": mode, "seed": args.seed, "games": args.games, "wall": wall,
+        "rounds": stats.rounds, "draws": stats.draws,
+        "players": stats.players(&ais,i64::from(args.games))
+    });
+    let text = serde_json::to_string_pretty(&summary)? + "\n";
+    if let Some(path) = &args.output {
+        std::fs::write(path, &text)?;
+    }
+    print!("{text}");
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args = Command::parse();
+    if let Some(mode) = &args.mode {
+        return simulate(&args, mode);
+    }
     let mut game_state: GameStateT = Default::default();
     let mut play_log = PlayLog::new();
     let title = "simulator".as_bytes();
 
     println!("initialize");
 
-    let num_players = args.players;
+    let num_players =
+        validate_players(args.players.as_deref().unwrap_or("1")).map_err(anyhow::Error::msg)?;
     game_state.create(title, num_players as u32, &mut play_log);
 
     if let Some(pai_list) = args.pai_list_file {
@@ -333,4 +405,36 @@ mod tests {
 
         Ok(())
     }
+}
+
+#[test]
+fn seeded_wall_and_ai() {
+    let ids = simulation::wall(0, 0, 0, 0);
+    assert_ne!(ids, simulation::wall(0, 0, 0, 1));
+    let mut sorted = ids.clone();
+    sorted.sort();
+    assert_eq!(sorted, (0..136).collect::<Vec<_>>());
+    let mut s = GameStateT::default();
+    let mut log = PlayLog::new();
+    s.create(b"test", 4, &mut log);
+    // 低シャンテン局面で探索量を抑えながら、四人打ちのMJ0推定を通す。
+    let mut ids = ids;
+    for (i, id) in [0, 4, 8, 36, 40, 44, 72, 76, 80, 108, 109, 112, 113, 116]
+        .into_iter()
+        .enumerate()
+    {
+        let pos = ids.iter().position(|&x| x == id).unwrap();
+        ids.swap(14 + i, pos);
+    }
+    s.load(&ids);
+    s.start(&mut log);
+    s.tsumo(&mut log).unwrap();
+    let run = |n| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(n)
+            .build()
+            .unwrap()
+            .install(|| mahjong_ai::evaluator::eval_sutehai_seeded(&s, 42).unwrap())
+    };
+    assert_eq!(run(1), run(4));
 }

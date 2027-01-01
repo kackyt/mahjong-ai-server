@@ -51,8 +51,6 @@ pub fn calc_machi_coef(ctx: &SearchContext, current_counts: &[u8; 34], machi_hai
 
     let mut num = 0.0;
     let mut furiten = false;
-    let my_kawa = &player.kawahai;
-    let kawa_len = player.kawahai_len as usize;
 
     for (i, &count) in temp_counts.iter().enumerate().take(34) {
         // 残り牌がゼロならスキップ
@@ -85,7 +83,7 @@ pub fn calc_machi_coef(ctx: &SearchContext, current_counts: &[u8; 34], machi_hai
         }
 
         if s == -1 {
-            if my_kawa[0..kawa_len].iter().any(|p| p.pai_num as usize == i) {
+            if ctx.wrapper.discarded[i] {
                 furiten = true;
             }
             num += left;

@@ -38,6 +38,16 @@ struct MentsuCandidate {
 pub fn mj0_simulate(
     game_state: &GameStateT,
 ) -> ([f64; 34], [f64; 34], [f64; 34], [f64; 34], [f64; 34]) {
+    mj0_seeded(game_state, rand::random(), &Default::default())
+}
+
+#[allow(clippy::type_complexity)]
+pub(crate) fn mj0_seeded(
+    game_state: &GameStateT,
+    seed: u64,
+    history: &[Vec<PaiT>; 4],
+) -> ([f64; 34], [f64; 34], [f64; 34], [f64; 34], [f64; 34]) {
+    use rand::SeedableRng;
     // 出力配列
     let mut nokorihai = [0.0; 34];
     let kikenhai = [0.0; 34];
@@ -76,9 +86,12 @@ pub fn mj0_simulate(
 
     for (pidx, player) in game_state.players.iter().enumerate() {
         // Kawa
-        for k in &player.kawahai[..player.kawahai_len as usize] {
+        for k in history[pidx]
+            .iter()
+            .chain(&player.kawahai[..player.kawahai_len as usize])
+        {
             if (k.pai_num as usize) < 34 {
-                if wall_counts[k.pai_num as usize] > 0 {
+                if !k.is_nakare && wall_counts[k.pai_num as usize] > 0 {
                     wall_counts[k.pai_num as usize] -= 1;
                 }
                 // Mark as safe against this player
@@ -107,7 +120,7 @@ pub fn mj0_simulate(
     }
 
     // 3. Remove Dora Indicators
-    for dora in &game_state.taku.n5[..game_state.dora_len as usize] {
+    for dora in game_state.get_dora() {
         let ind = dora.pai_num as usize;
         if ind < 34 && wall_counts[ind] > 0 {
             wall_counts[ind] -= 1;
@@ -141,8 +154,9 @@ pub fn mj0_simulate(
         .into_par_iter()
         .fold(
             || ([0.0f64; 34], [0.0f64; 34]),
-            |(mut local_nokori, mut local_kiken), _| {
-                let mut rng = rand::rng();
+            |(mut local_nokori, mut local_kiken), trial| {
+                // 試行番号で乱数を分ける。並列集計は整数値の加算のみ。
+                let mut rng = rand::rngs::SmallRng::seed_from_u64(seed.wrapping_add(trial as u64));
                 let mut sim_wall = wall_counts;
                 let mut opponent_hands_mentsu: [Vec<MentsuCandidate>; 3] =
                     [Vec::new(), Vec::new(), Vec::new()];

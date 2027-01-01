@@ -3,7 +3,7 @@ use crate::state::AIStateWrapper;
 use anyhow::Result;
 use dashmap::DashMap;
 use itertools::Itertools;
-use mahjong_core::mahjong_generated::open_mahjong::GameStateT;
+use mahjong_core::mahjong_generated::open_mahjong::{GameStateT, PaiT};
 use mahjong_core::shanten::PaiState;
 use rayon::prelude::*;
 use std::sync::Arc;
@@ -16,7 +16,21 @@ fn calculate_nokori_sum(wrapper: &AIStateWrapper) -> f64 {
 /// 捨て牌の評価
 /// 各候補牌について、捨てた場合の期待値を並列に計算し、最も高い期待値の牌を選択
 pub fn eval_sutehai(game_state: &GameStateT) -> Result<(usize, f64)> {
-    let wrapper = AIStateWrapper::new(game_state);
+    eval_sutehai_seeded(game_state, rand::random())
+}
+
+/// 試行の乱数を固定して候補牌を評価する。
+pub fn eval_sutehai_seeded(game_state: &GameStateT, seed: u64) -> Result<(usize, f64)> {
+    eval_sutehai_with_history(game_state, seed, &Default::default())
+}
+
+/// 固定長の河から退避された捨て牌を含めて評価する。
+pub fn eval_sutehai_with_history(
+    game_state: &GameStateT,
+    seed: u64,
+    history: &[Vec<PaiT>; 4],
+) -> Result<(usize, f64)> {
+    let wrapper = AIStateWrapper::seeded(game_state, seed, history);
     let myself = &game_state.players[game_state.teban as usize];
 
     // 候補牌の収集（重複除外）

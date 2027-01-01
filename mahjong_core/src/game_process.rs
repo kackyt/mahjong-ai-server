@@ -212,7 +212,7 @@ impl GameStateT {
 
         for idx in 0..self.player_len {
             let player = &mut self.players[idx as usize];
-            player.cursol = 14 + (idx * if idx < 2 { 31 } else { 30 });
+            player.cursol = START_OF_YAMA[idx as usize];
             player.kawahai_len = 0;
             player.mentsu_len = 0;
             player.is_tsumo = false;
@@ -327,11 +327,39 @@ impl GameStateT {
         }
 
         // 3. 流局判定
-        if self.get_taku_cursor() >= self.taku.length {
+        let exhausted = if self.player_len == 4 && !self.is_non_duplicate {
+            self.remain() == 0
+        } else {
+            self.get_taku_cursor() >= self.taku.length
+        };
+        if exhausted {
             return PostDrawAction::Ryuukyoku;
         }
 
         PostDrawAction::Nothing
+    }
+
+    // 個人山を越えた分も cursol に数え、残り枚数と補充済み枚数を復元する。
+    // 比較対局では槓を行わず、表示牌(0,5)と嶺上牌(10..14)を予約する。
+    #[cfg(feature = "ecs")]
+    fn duplicate_draw_index(&self, seat: usize) -> anyhow::Result<usize> {
+        let end = |i: usize| START_OF_YAMA.get(i + 1).copied().unwrap_or(136);
+        if self.players[seat].cursol < end(seat) {
+            return Ok(self.players[seat].cursol as usize);
+        }
+        let used = self
+            .players
+            .iter()
+            .enumerate()
+            .map(|(i, p)| p.cursol.saturating_sub(end(i)) as usize)
+            .sum::<usize>();
+        let reserved = self.dora_len.max(self.uradora_len) as usize;
+        // 追加表示は小さい添字から開くため、補充は逆側から使う。
+        (reserved..5)
+            .rev()
+            .flat_map(|i| [i, i + 5])
+            .nth(used)
+            .ok_or_else(|| anyhow::anyhow!("補充可能な王牌がありません"))
     }
 
     /// ツモを行います。
@@ -342,6 +370,11 @@ impl GameStateT {
         let teban = self.teban as usize;
         let taku_cursol = if self.is_non_duplicate {
             self.taku_cursol as usize
+        } else if self.player_len == 4 {
+            if self.remain() == 0 {
+                return Err(anyhow::anyhow!("残り牌がありません").into());
+            }
+            self.duplicate_draw_index(teban)?
         } else {
             self.players[teban].cursol as usize
         };
@@ -391,6 +424,15 @@ impl GameStateT {
 
     /// 指定した打牌で立直できるか、点数や手牌を変えずに検証する。
     pub fn validate_riichi(&self, index: usize) -> Result<(), GameProcessError> {
+        self.validate_riichi_with_extra(index, &[])
+    }
+
+    /// 長い河で固定長の配列から退避した牌もフリテン立直の判定に含める。
+    pub fn validate_riichi_with_extra(
+        &self,
+        index: usize,
+        extra: &[PaiT],
+    ) -> Result<(), GameProcessError> {
         let player = &self.players[self.teban as usize];
         if player.is_riichi {
             return Err(anyhow::anyhow!("すでに立直しています").into());
@@ -427,7 +469,9 @@ impl GameStateT {
         }
         let discard = player.hand().get(index).unwrap_or(&player.tsumohai);
         if self.rule.furiten_riichi_type == 0
-            && (player.furiten(&w) || w.contains(&discard.pai_num))
+            && (player.furiten(&w)
+                || extra.iter().any(|t| w.contains(&t.pai_num))
+                || w.contains(&discard.pai_num))
         {
             return Err(anyhow::anyhow!("フリテン立直は禁止です").into());
         }

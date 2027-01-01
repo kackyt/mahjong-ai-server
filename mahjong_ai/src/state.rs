@@ -1,8 +1,9 @@
-use crate::strategy::mj0::mj0_simulate;
-use mahjong_core::mahjong_generated::open_mahjong::GameStateT;
+use crate::strategy::mj0::mj0_seeded;
+use mahjong_core::mahjong_generated::open_mahjong::{GameStateT, PaiT};
 
 pub struct AIStateWrapper<'a> {
     pub game_state: &'a GameStateT,
+    pub(crate) discarded: [bool; 34],
     pub visible_counts: [u8; 34],
     pub remain_counts: [u8; 34],
     pub my_tehai_counts: [u8; 34],
@@ -12,8 +13,11 @@ pub struct AIStateWrapper<'a> {
 
 impl<'a> AIStateWrapper<'a> {
     pub fn new(game_state: &'a GameStateT) -> Self {
-        // Run MJ0 Simulation
-        let (nokorihai, kikenhai, _, _, _) = mj0_simulate(game_state);
+        Self::seeded(game_state, rand::random(), &Default::default())
+    }
+
+    pub(crate) fn seeded(game_state: &'a GameStateT, seed: u64, history: &[Vec<PaiT>; 4]) -> Self {
+        let (nokorihai, kikenhai, _, _, _) = mj0_seeded(game_state, seed, history);
 
         let mut visible_counts = [0; 34];
         let mut my_tehai_counts = [0; 34];
@@ -33,9 +37,16 @@ impl<'a> AIStateWrapper<'a> {
         }
 
         // 2. Count discards (kawahai)
-        for player in &game_state.players {
-            for pai in &player.kawahai[..player.kawahai_len as usize] {
-                if pai.pai_num < 34 {
+        let mut discarded = [false; 34];
+        for (i, player) in game_state.players.iter().enumerate() {
+            for pai in history[i]
+                .iter()
+                .chain(&player.kawahai[..player.kawahai_len as usize])
+            {
+                if i == game_state.teban as usize && pai.pai_num < 34 {
+                    discarded[pai.pai_num as usize] = true;
+                }
+                if pai.pai_num < 34 && !pai.is_nakare {
                     visible_counts[pai.pai_num as usize] += 1;
                 }
             }
@@ -53,7 +64,7 @@ impl<'a> AIStateWrapper<'a> {
         }
 
         // 4. Doras
-        for dora in &game_state.taku.n5[..game_state.dora_len as usize] {
+        for dora in game_state.get_dora() {
             if dora.pai_num < 34 {
                 visible_counts[dora.pai_num as usize] += 1;
             }
@@ -88,6 +99,7 @@ impl<'a> AIStateWrapper<'a> {
 
         Self {
             game_state,
+            discarded,
             visible_counts,
             remain_counts,
             my_tehai_counts,
