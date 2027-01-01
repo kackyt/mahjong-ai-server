@@ -28,8 +28,10 @@ pub(crate) fn waits(hand: &[PaiT], melds: usize) -> Vec<u8> {
                 return false;
             }
             let mut state = PaiState::from(hand);
-            let mut tile = PaiT::default();
-            tile.pai_num = num;
+            let tile = PaiT {
+                pai_num: num,
+                ..Default::default()
+            };
             state.append(&tile);
             !all_of_mentsu(&mut state, melds).is_empty()
                 || (melds == 0
@@ -109,8 +111,10 @@ impl GameStateT {
                     return !w.is_empty();
                 }
                 w.into_iter().any(|n| {
-                    let mut tile = PaiT::default();
-                    tile.pai_num = n;
+                    let tile = PaiT {
+                        pai_num: n,
+                        ..Default::default()
+                    };
                     self.ron_value(i, &tile).is_some()
                 })
             })

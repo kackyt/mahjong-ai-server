@@ -93,8 +93,8 @@ unsafe fn sync_game_state(
     // Melds
     let mut mentsu_idx = 0;
     // Minkan
-    for i in 0..tehai_struct.minkan_max as usize {
-        let pai = tehai_struct.minkan[i] as u8;
+    for &tile in &tehai_struct.minkan[..tehai_struct.minkan_max as usize] {
+        let pai = tile as u8;
         let p1 = MentsuPaiT {
             pai_num: pai,
             id: 0,
@@ -126,8 +126,8 @@ unsafe fn sync_game_state(
         }
     }
     // Minkou
-    for i in 0..tehai_struct.minkou_max as usize {
-        let pai = tehai_struct.minkou[i] as u8;
+    for &tile in &tehai_struct.minkou[..tehai_struct.minkou_max as usize] {
+        let pai = tile as u8;
         let p1 = MentsuPaiT {
             pai_num: pai,
             id: 0,
@@ -155,8 +155,8 @@ unsafe fn sync_game_state(
         }
     }
     // Minshun
-    for i in 0..tehai_struct.minshun_max as usize {
-        let pai = tehai_struct.minshun[i] as u8;
+    for &tile in &tehai_struct.minshun[..tehai_struct.minshun_max as usize] {
+        let pai = tile as u8;
         let p1 = MentsuPaiT {
             pai_num: pai,
             id: 0,
@@ -184,8 +184,8 @@ unsafe fn sync_game_state(
         }
     }
     // Ankan
-    for i in 0..tehai_struct.ankan_max as usize {
-        let pai = tehai_struct.ankan[i] as u8;
+    for &tile in &tehai_struct.ankan[..tehai_struct.ankan_max as usize] {
+        let pai = tile as u8;
         let p1 = MentsuPaiT {
             pai_num: pai,
             id: 0,
@@ -219,7 +219,7 @@ unsafe fn sync_game_state(
     game_state.players[me_idx].mentsu_len = mentsu_idx as u32;
 
     // 2. Get Kawa
-    for i in 0..4 {
+    for (i, player) in game_state.players.iter_mut().enumerate() {
         let mut kawahai_buf = [0u32; 256];
 
         let count = callback(
@@ -229,7 +229,6 @@ unsafe fn sync_game_state(
             kawahai_buf.as_mut_ptr() as usize,
         ) as u32;
 
-        let player = &mut game_state.players[i];
         for (k, &kawahai_val) in kawahai_buf.iter().enumerate().take(count as usize) {
             if k < 20 {
                 player.kawahai[k] = PaiT {
@@ -328,8 +327,10 @@ pub unsafe extern "system" fn MJPInterfaceFunc(
                                     }
 
                                     // Find in tehai
-                                    for i in 0..player.tehai_len as usize {
-                                        if player.tehai[i].pai_num as usize == pai {
+                                    for (i, tile) in
+                                        player.tehai[..player.tehai_len as usize].iter().enumerate()
+                                    {
+                                        if tile.pai_num as usize == pai {
                                             return consts::MJPIR_SUTEHAI | (i as u32);
                                         }
                                     }

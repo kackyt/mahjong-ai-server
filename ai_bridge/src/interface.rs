@@ -399,8 +399,8 @@ unsafe fn mjsend_message_impl(
             let player = &taku.players[idx];
             let mut p: *mut u32 = std::ptr::with_exposed_provenance_mut::<u32>(param2);
 
-            for i in 0..player.kawahai_len as usize {
-                *p = player.kawahai[i].pai_num as u32;
+            for tile in &player.kawahai[..player.kawahai_len as usize] {
+                *p = tile.pai_num as u32;
                 p = p.add(1);
             }
 
@@ -412,10 +412,10 @@ unsafe fn mjsend_message_impl(
             let mut p: *mut MJIKawahai =
                 std::ptr::with_exposed_provenance_mut::<MJIKawahai>(param2);
 
-            for i in 0..player.kawahai_len as usize {
+            for tile in &player.kawahai[..player.kawahai_len as usize] {
                 let kawa_ref = &mut *p;
 
-                kawa_ref.hai = player.kawahai[i].pai_num as u16;
+                kawa_ref.hai = tile.pai_num as u16;
                 kawa_ref.state = 0;
                 p = p.add(1);
             }
@@ -451,10 +451,14 @@ unsafe fn mjsend_message_impl(
                 .chain(player.kawahai[0..player.kawahai_len as usize].iter())
                 .chain(taku.get_dora())
                 .chain(player.get_tsumohai().iter())
-                .chain(taku.players[..taku.player_len as usize].iter().enumerate()
-                    .filter(|(i, _)| *i != taku.teban as usize)
-                    .flat_map(|(_, p)| p.tehai[..p.tehai_len as usize].iter())
-                    .filter(|tile| taku.rule.is_glass(tile)))
+                .chain(
+                    taku.players[..taku.player_len as usize]
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| *i != taku.teban as usize)
+                        .flat_map(|(_, p)| p.tehai[..p.tehai_len as usize].iter())
+                        .filter(|tile| taku.rule.is_glass(tile)),
+                )
                 .filter(|x| x.pai_num == param1 as u8)
                 .count()
         }

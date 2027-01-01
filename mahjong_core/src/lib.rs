@@ -10,12 +10,12 @@ pub mod load_pailist;
 pub mod mahjong_generated;
 #[cfg(feature = "std")]
 pub mod play_log;
-pub mod shanten;
 mod rule_config;
+pub mod shanten;
 
 #[cfg(feature = "ecs")]
 pub mod components;
-#[cfg(feature = "ecs")]
-pub mod systems;
 #[cfg(feature = "std")]
 mod rules;
+#[cfg(feature = "ecs")]
+pub mod systems;

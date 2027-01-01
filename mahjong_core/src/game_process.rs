@@ -671,18 +671,16 @@ impl GameStateT {
     }
 
     fn get_kan_count(&self) -> usize {
-        let mut count = 0;
-        for i in 0..self.player_len as usize {
-            for j in 0..self.players[i].mentsu_len as usize {
-                let m = &self.players[i].mentsu[j];
-                if m.mentsu_type == MentsuType::TYPE_ANKAN
-                    || m.mentsu_type == MentsuType::TYPE_MINKAN
-                {
-                    count += 1;
-                }
-            }
-        }
-        count
+        self.players[..self.player_len as usize]
+            .iter()
+            .flat_map(PlayerT::calls)
+            .filter(|m| {
+                matches!(
+                    m.mentsu_type,
+                    MentsuType::TYPE_ANKAN | MentsuType::TYPE_MINKAN
+                )
+            })
+            .count()
     }
 
     fn rinshan_tsumo(&mut self, play_log: &mut PlayLog, player_idx: usize) -> anyhow::Result<()> {
@@ -719,19 +717,13 @@ impl GameStateT {
         }
 
         let player = &mut self.players[player_idx];
-        let mut tiles_to_remove = Vec::new();
-
-        for i in 0..mentsu.pai_len as usize {
-            let mp = &mentsu.pai_list[i];
-            if mp.flag == MentsuFlag::FLAG_NONE {
-                tiles_to_remove.push((mp.pai_num, mp.id));
+        for mp in &mentsu.pai_list[..mentsu.pai_len as usize] {
+            if mp.flag != MentsuFlag::FLAG_NONE {
+                continue;
             }
-        }
-
-        for &(t, id) in &tiles_to_remove {
             if let Some(pos) = player.tehai[0..player.tehai_len as usize]
                 .iter()
-                .position(|p| p.pai_num == t && p.id == id)
+                .position(|p| p.pai_num == mp.pai_num && p.id == mp.id)
             {
                 for j in pos..(player.tehai_len as usize - 1) {
                     player.tehai[j] = player.tehai[j + 1].clone();
@@ -781,12 +773,8 @@ impl GameStateT {
             "立直後の暗槓はできません"
         );
         let player = &mut self.players[player_idx];
-        let mut tiles_to_remove = Vec::new();
-        for i in 0..4 {
-            tiles_to_remove.push(mentsu.pai_list[i].pai_num);
-        }
-
-        for &t in &tiles_to_remove {
+        for mp in &mentsu.pai_list {
+            let t = mp.pai_num;
             if player.is_tsumo && player.tsumohai.pai_num == t {
                 player.is_tsumo = false;
                 player.tsumohai = Default::default();

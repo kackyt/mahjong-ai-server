@@ -20,8 +20,7 @@ impl<'a> AIStateWrapper<'a> {
 
         // 1. Count tiles in my hand (tehai)
         let myself = &game_state.players[game_state.teban as usize];
-        for i in 0..myself.tehai_len as usize {
-            let pai = &myself.tehai[i];
+        for pai in &myself.tehai[..myself.tehai_len as usize] {
             if pai.pai_num < 34 {
                 visible_counts[pai.pai_num as usize] += 1;
                 my_tehai_counts[pai.pai_num as usize] += 1;
@@ -35,8 +34,7 @@ impl<'a> AIStateWrapper<'a> {
 
         // 2. Count discards (kawahai)
         for player in &game_state.players {
-            for i in 0..player.kawahai_len as usize {
-                let pai = &player.kawahai[i];
+            for pai in &player.kawahai[..player.kawahai_len as usize] {
                 if pai.pai_num < 34 {
                     visible_counts[pai.pai_num as usize] += 1;
                 }
@@ -45,10 +43,8 @@ impl<'a> AIStateWrapper<'a> {
 
         // 3. Melds
         for player in &game_state.players {
-            for i in 0..player.mentsu_len as usize {
-                let mentsu = &player.mentsu[i];
-                for j in 0..mentsu.pai_len as usize {
-                    let p = &mentsu.pai_list[j];
+            for mentsu in &player.mentsu[..player.mentsu_len as usize] {
+                for p in &mentsu.pai_list[..mentsu.pai_len as usize] {
                     if p.pai_num < 34 {
                         visible_counts[p.pai_num as usize] += 1;
                     }
@@ -57,8 +53,7 @@ impl<'a> AIStateWrapper<'a> {
         }
 
         // 4. Doras
-        for i in 0..game_state.dora_len as usize {
-            let dora = &game_state.taku.n5[i];
+        for dora in &game_state.taku.n5[..game_state.dora_len as usize] {
             if dora.pai_num < 34 {
                 visible_counts[dora.pai_num as usize] += 1;
             }

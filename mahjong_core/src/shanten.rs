@@ -260,8 +260,8 @@ fn all_of_mentsu_without_atama(pai_state: &mut PaiState) -> Vec<Vec<Mentsu>> {
     // 字牌は刻子1通りのみ
     let mut zihai: Vec<Mentsu> = vec![];
 
-    for n in 0..7 {
-        if pai_state.hai_count_z[n] >= 3 {
+    for (n, &count) in pai_state.hai_count_z.iter().enumerate() {
+        if count >= 3 {
             let m = Mentsu::new(
                 &[
                     MentsuPai::new((n + 27) as u8, 0, MentsuFlag::FLAG_NONE),
@@ -400,9 +400,7 @@ impl PaiState {
             self.hai_count_p[n] = 0;
             self.hai_count_s[n] = 0;
         }
-        for n in 0..7 {
-            self.hai_count_z[n] = 0;
-        }
+        self.hai_count_z.fill(0);
 
         for hai in value.iter() {
             let num = hai.pai_num as usize;
@@ -437,12 +435,12 @@ impl PaiState {
         let s = mentsu_count(&mut self.hai_count_s);
         let mut z = (0, 0, 0);
 
-        for n in 0..7 {
-            if self.hai_count_z[n] >= 3 {
+        for &count in &self.hai_count_z {
+            if count >= 3 {
                 z.0 += 1;
-            } else if self.hai_count_z[n] == 2 {
+            } else if count == 2 {
                 z.1 += 1;
-            } else if self.hai_count_z[n] == 1 {
+            } else if count == 1 {
                 z.2 += 1;
             }
         }
@@ -486,11 +484,11 @@ impl PaiState {
                 n_kind += 1;
             }
         }
-        for n in 0..7 {
-            if self.hai_count_z[n] >= 2 {
+        for &count in &self.hai_count_z {
+            if count >= 2 {
                 n_toitsu += 1;
             }
-            if self.hai_count_z[n] >= 1 {
+            if count >= 1 {
                 n_kind += 1;
             }
         }
@@ -551,8 +549,8 @@ impl PaiState {
             has_pair = true;
         }
         // Zihai 1-7
-        for n in 0..7 {
-            let (c, p) = check(self.hai_count_z[n]);
+        for &count in &self.hai_count_z {
+            let (c, p) = check(count);
             n_yaochu += c;
             if p {
                 has_pair = true;
@@ -702,8 +700,8 @@ pub fn all_of_chiitoitsu(pai_state: &PaiState) -> Vec<Vec<Mentsu>> {
         add_pair(1, n, pai_state.hai_count_p[n]);
         add_pair(2, n, pai_state.hai_count_s[n]);
     }
-    for n in 0..7 {
-        add_pair(3, n, pai_state.hai_count_z[n]);
+    for (n, &count) in pai_state.hai_count_z.iter().enumerate() {
+        add_pair(3, n, count);
     }
 
     if vector.len() == 7 {
