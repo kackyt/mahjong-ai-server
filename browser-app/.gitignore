@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# 旧 Tauri のローカル生成物
+src-tauri/gen/

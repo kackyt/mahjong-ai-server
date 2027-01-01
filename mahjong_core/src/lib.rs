@@ -1,21 +1,21 @@
-#[cfg(feature = "std")]
+#[cfg(feature = "engine")]
 pub mod agari;
-#[cfg(feature = "std")]
+#[cfg(feature = "engine")]
 pub mod fbs_utils;
-#[cfg(feature = "std")]
+#[cfg(feature = "engine")]
 pub mod game_process;
 #[cfg(feature = "load-pailist")]
 pub mod load_pailist;
 #[allow(clippy::all, unused_imports)]
 pub mod mahjong_generated;
-#[cfg(feature = "std")]
+#[cfg(feature = "engine")]
 pub mod play_log;
 mod rule_config;
 pub mod shanten;
 
 #[cfg(feature = "ecs")]
 pub mod components;
-#[cfg(feature = "std")]
+#[cfg(feature = "engine")]
 mod rules;
 #[cfg(feature = "ecs")]
 pub mod systems;

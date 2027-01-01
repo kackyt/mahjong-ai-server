@@ -389,6 +389,51 @@ impl GameStateT {
         Ok(())
     }
 
+    /// 指定した打牌で立直できるか、点数や手牌を変えずに検証する。
+    pub fn validate_riichi(&self, index: usize) -> Result<(), GameProcessError> {
+        let player = &self.players[self.teban as usize];
+        if player.is_riichi {
+            return Err(anyhow::anyhow!("すでに立直しています").into());
+        }
+        if !self.rule.enable_minus_riichi && player.score < 1000 {
+            return Err(anyhow::anyhow!("立直には1000点必要です").into());
+        }
+        if player
+            .calls()
+            .iter()
+            .any(|m| m.mentsu_type != MentsuType::TYPE_ANKAN)
+        {
+            return Err(GameProcessError::NotMenzen);
+        }
+        if !player.is_tsumo {
+            return Err(GameProcessError::NotTsumo);
+        }
+
+        // 立直が可能かチェック（シャンテン数）
+        let mut tehai_check: Vec<PaiT> = player
+            .tehai
+            .iter()
+            .take(player.tehai_len as usize)
+            .cloned()
+            .collect();
+        if index < player.tehai_len as usize {
+            tehai_check.remove(index);
+            tehai_check.push(player.tsumohai.clone());
+            tehai_check.sort_unstable();
+        }
+        let w = waits(&tehai_check, player.calls());
+        if w.is_empty() {
+            return Err(GameProcessError::NotTenpai);
+        }
+        let discard = player.hand().get(index).unwrap_or(&player.tsumohai);
+        if self.rule.furiten_riichi_type == 0
+            && (player.furiten(&w) || w.contains(&discard.pai_num))
+        {
+            return Err(anyhow::anyhow!("フリテン立直は禁止です").into());
+        }
+        Ok(())
+    }
+
     /// 牌を捨てます。立直判定や一発の解除、河への追加を行います。
     #[cfg(feature = "ecs")]
     pub fn sutehai(
@@ -407,42 +452,7 @@ impl GameStateT {
             return Err(anyhow::anyhow!("食い替えは禁止です").into());
         }
         if is_riichi {
-            if !self.rule.enable_minus_riichi && player.score < 1000 {
-                return Err(anyhow::anyhow!("立直には1000点必要です").into());
-            }
-            if player
-                .calls()
-                .iter()
-                .any(|m| m.mentsu_type != MentsuType::TYPE_ANKAN)
-            {
-                return Err(GameProcessError::NotMenzen);
-            }
-            if !player.is_tsumo {
-                return Err(GameProcessError::NotTsumo);
-            }
-
-            // 立直が可能かチェック（シャンテン数）
-            let mut tehai_check: Vec<PaiT> = player
-                .tehai
-                .iter()
-                .take(player.tehai_len as usize)
-                .cloned()
-                .collect();
-            if index < player.tehai_len as usize {
-                tehai_check.remove(index);
-                tehai_check.push(player.tsumohai.clone());
-                tehai_check.sort_unstable();
-            }
-            let w = waits(&tehai_check, player.calls());
-            if w.is_empty() {
-                return Err(GameProcessError::NotTenpai);
-            }
-            let discard = player.hand().get(index).unwrap_or(&player.tsumohai);
-            if self.rule.furiten_riichi_type == 0
-                && (player.furiten(&w) || w.contains(&discard.pai_num))
-            {
-                return Err(anyhow::anyhow!("フリテン立直は禁止です").into());
-            }
+            self.validate_riichi(index)?;
         }
 
         let mut world = crate::components::world::MahjongWorld::from_game_state(self);

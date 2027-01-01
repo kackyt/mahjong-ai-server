@@ -35,7 +35,7 @@ export const Hand = ({
       <div className={css({ display: "flex", gap: "2px" })}>
         {tehai.map((p, i) => (
           <Tile
-            key={`${p.paiNum}-${i}`}
+            key={`${p.paiNum}-${p.id}`}
             pai={p}
             onClick={!disableInteraction && onClickTile ? () => onClickTile(i) : undefined}
           />

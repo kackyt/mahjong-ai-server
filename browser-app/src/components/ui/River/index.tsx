@@ -1,34 +1,21 @@
-import { css, cx } from "../../../../styled-system/css";
 import type { Pai } from "../../../features/mahjong/types";
 import { Tile } from "../Tile";
 
-interface RiverProps {
-  tiles: Pai[];
-  className?: string; // allow override
-}
-
-export const River = ({ tiles, className }: RiverProps) => {
+export function River({ tiles }: { tiles: Pai[] }) {
   return (
-    <div
-      className={cx(
-        css({
-          display: "grid",
-          gridTemplateColumns: "repeat(6, auto)",
-          gap: "4px",
-          alignItems: "center",
-          width: "fit-content",
-        }),
-        className,
-      )}
-    >
-      {tiles.map((p, i) => (
-        <div key={`${p.paiNum}-${i}`} className={css({ opacity: p.isTsumogiri ? 0.6 : 1.0 })}>
-          <Tile
-            pai={p}
-            className={p.isRiichi ? css({ transform: "rotate(90deg)", mx: "5px" }) : ""}
-          />
-        </div>
-      ))}
-    </div>
+    <section className="table-river" aria-label="捨て牌">
+      {tiles
+        .filter((p) => !p.isNakare)
+        .map((p) => (
+          <div
+            key={`${p.paiNum}-${p.id}`}
+            className={p.isRiichi ? "sideways" : undefined}
+            style={{ opacity: p.isTsumogiri ? 0.65 : 1 }}
+            title={p.isRiichi ? "立直宣言牌" : p.isTsumogiri ? "ツモ切り" : "手出し"}
+          >
+            <Tile pai={p} className="table-tile" />
+          </div>
+        ))}
+    </section>
   );
-};
+}

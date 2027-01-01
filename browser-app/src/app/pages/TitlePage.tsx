@@ -18,7 +18,7 @@ export const TitlePage = () => {
       })}
     >
       <h1 className={css({ fontSize: "3rem", marginBottom: "2rem", fontWeight: "bold" })}>
-        TS Mahjong
+        OpenMahjong
       </h1>
       <Button
         onClick={() => navigate("/game")}

@@ -123,14 +123,9 @@ mahjong-ai-server/
 │   ├── Cargo.toml       # engineクレートに依存
 │   └── src/
 │       └── main.rs      # icedを使ったGUIの処理
-├── browser-app/                 # 【プレゼン層 3】Tauriアプリケーション
-│   ├── Cargo.toml       # engineクレートに依存
-│   ├── src-tauri/       # Tauriのバックエンド（Rust）
-│   │   ├── src/
-│   │   │   ├── main.rs  # tauriのセットアップ、DIの注入
-│   │   │   └── cmd.rs   # tauri::command群（コントローラーの役割）
-│   │   └── tauri.conf.json
-│   └── src/             # Tauriのフロントエンド（TypeScript / React / Vue など）
+├── mahjong_wasm/         # mahjong_core を利用する WASM 対局エンジン
+└── browser-app/          # React + TypeScript（pnpm）
+    └── src/features/game/ # Comlink で対局 Worker と通信
 
 ### engineクレートの構成
 #### Components に実装すべきもの
