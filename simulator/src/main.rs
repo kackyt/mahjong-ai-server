@@ -7,20 +7,12 @@ use mahjong_core::{
     play_log::PlayLog,
     shanten::PaiState,
 };
-use rayon::prelude::*;
 use serde::Serialize;
-use simulator::{simulation, statistics, strategy};
+#[cfg(test)]
+use simulator::simulation;
+use simulator::{strategy::Ai, Simulator, Wall};
 use std::fs::File;
 use std::io::Write;
-use strategy::Ai;
-
-#[derive(Debug, Clone, Copy, ValueEnum, Serialize, PartialEq)]
-#[serde(rename_all = "lowercase")]
-enum Wall {
-    Duplicate,
-    Shared,
-}
-
 #[derive(Parser, Debug)]
 #[command(author, about, version)]
 struct Command {
@@ -84,31 +76,18 @@ fn simulate(args: &Command, mode: &str) -> Result<()> {
     } else {
         vec![args.ai.unwrap_or(Ai::Type4); if solo { 1 } else { 4 }]
     };
-    for ai in &ais {
-        ai.validate(solo)?;
+    let mut builder = Simulator::builder()
+        .seed(args.seed)
+        .games(args.games)
+        .wall(args.wall.unwrap_or_default());
+    for ai in ais {
+        builder = ai.register(builder);
     }
-    let wall = args.wall.unwrap_or(Wall::Duplicate);
-    anyhow::ensure!(
-        args.seed.checked_add(u64::from(args.games - 1)).is_some(),
-        "シードの範囲が上限を超えています"
-    );
-    let stats = (0..args.games)
-        .into_par_iter()
-        .map(|i| {
-            let seed = args.seed + u64::from(i);
-            simulation::play(seed, &ais, wall == Wall::Shared)
-        })
-        .try_reduce(statistics::Stats::default, |a, b| Ok(a.merge(b)))?;
-    let summary = serde_json::json!({
-        "mode": mode, "seed": args.seed, "games": args.games, "wall": wall,
-        "rounds": stats.rounds, "draws": stats.draws,
-        "players": stats.players(&ais,i64::from(args.games))
-    });
-    let text = serde_json::to_string_pretty(&summary)? + "\n";
+    let report = builder.build()?.run()?;
     if let Some(path) = &args.output {
-        std::fs::write(path, &text)?;
+        report.save_json(path)?;
     }
-    print!("{text}");
+    print!("{}", report.to_json()?);
     Ok(())
 }
 

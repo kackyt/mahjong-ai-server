@@ -18,12 +18,33 @@ pub enum Ai {
     Mock,
 }
 
+impl AsRef<str> for Ai {
+    fn as_ref(&self) -> &str {
+        match self {
+            Self::Type4 => "type4",
+            Self::Baseline => "baseline",
+            Self::Mock => "mock",
+        }
+    }
+}
+
 impl Ai {
+    /// 組み込みAIの従来のJSONでは、却下がなければ診断欄を省略する。
+    pub fn register(self, builder: crate::SimulatorBuilder) -> crate::SimulatorBuilder {
+        builder.register(
+            self.as_ref().to_owned(),
+            Box::new(move || Ok(self.create())),
+            matches!(self, Self::Mock),
+            self.supports_solo(),
+        )
+    }
+
+    fn supports_solo(self) -> bool {
+        !matches!(self, Self::Mock)
+    }
+
     pub fn validate(self, solo: bool) -> Result<()> {
-        anyhow::ensure!(
-            !solo || !matches!(self, Self::Mock),
-            "mock は四人打ち専用です"
-        );
+        anyhow::ensure!(!solo || self.supports_solo(), "mock は四人打ち専用です");
         Ok(())
     }
 

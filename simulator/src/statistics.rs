@@ -1,4 +1,3 @@
-use crate::strategy::Ai;
 use mahjong_core::{agari::Agari, mahjong_generated::open_mahjong::GameStateT};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -126,7 +125,16 @@ impl Stats {
     }
 
     /// 席別の率と平均をJSONにする。`games` は半荘数で、順位と最終持ち点の分母に使う。
-    pub fn players(&self, ais: &[Ai], games: i64) -> Vec<Value> {
+    pub fn players(&self, ais: &[impl AsRef<str>], games: i64) -> Vec<Value> {
+        self.players_with(ais, games, |_| true)
+    }
+
+    pub(crate) fn players_with(
+        &self,
+        ais: &[impl AsRef<str>],
+        games: i64,
+        diagnostics: impl Fn(usize) -> bool,
+    ) -> Vec<Value> {
         ais.iter()
             .enumerate()
             .map(|(i, ai)| {
@@ -138,7 +146,7 @@ impl Stats {
                     .map(|(name, &count)| (name, json!({"count":count,"rate":rate(count,p.wins)})))
                     .collect();
                 let mut v = json!({
-                    "seat": i, "ai": ai, "wins": p.wins,
+                    "seat": i, "ai": ai.as_ref(), "wins": p.wins,
                     "win_rate": rate(p.wins,n),
                     "average_win_points": rate(p.points,p.wins),
                     "points_per_round": rate(p.points,n),
@@ -147,7 +155,7 @@ impl Stats {
                     "riichi_rate": rate(p.riichi,n),
                     "yaku": yaku
                 });
-                if matches!(ai, Ai::Mock) || !p.rejected.is_empty() {
+                if diagnostics(i) || !p.rejected.is_empty() {
                     let mut counts = json!({"riichi":0,"ron":0,"pon":0,"chi":0});
                     for (kind, count) in &p.rejected {
                         counts[*kind] = json!(count);

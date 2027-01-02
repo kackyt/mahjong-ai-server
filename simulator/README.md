@@ -38,7 +38,35 @@ python -X utf8 -B .rulesync/skills/analyze-mahjong-ai/scripts/measure.py --targe
 
 1. `src/player.rs` の `Player` を実装する。`turn` は和了または打牌位置と立直希望を、`react` は他家の打牌への応答を返す。手牌枚数と同じ位置だけがツモ切り。チーは順子の最小牌番号を指定する。カン・途中流局は選べない。
 2. `View` で自席の手牌と公開情報を参照する。席は起家からの絶対席。`Offer.riichi` は宣言希望で、成立は `notify` の `Discard` の牌フラグで確定する。鳴きは `Call` が届いた場合のみ成立する。`RoundEnd` の持ち点は精算後、`delta` は局開始からの増減。
-3. CLIには `src/strategy.rs` の `Ai` に名前・対応モード・生成処理を追加する。各席・各半荘で別のインスタンスを作る。CLIに登録せず `simulation::play_with_players` に渡して検証することもできる。
+3. 外部から利用する場合は次のビルダーに生成関数を渡す。組み込みCLIでも名前を選べるようにする場合だけ `src/strategy.rs` の `Ai` に登録する。
+
+### ライブラリから対戦させる
+
+呼び出し側でAIを実体化する。`simulator` 側に外部AIへの依存を追加する必要はない。以下では動作確認用の組み込みAIを別名で登録する。自作の実装を渡す場合は `|| Box::new(MyPlayer::new())` に置き換える。外部実装の例は [src/lib.rs](src/lib.rs) を参照。
+
+```rust
+use simulator::{strategy::Ai, Simulator, Wall};
+
+fn main() -> anyhow::Result<()> {
+    let sim = Simulator::builder()
+        .seed(0)
+        .games(100)
+        .wall(Wall::Duplicate)
+        .player("試作", || Ai::Mock.create())
+        .player("対照", || Ai::Baseline.create())
+        .player("対照", || Ai::Baseline.create())
+        .player("対照", || Ai::Baseline.create())
+        .build()?;
+    let result = sim.run()?;
+    result.save_json("result.json")?;
+    Ok(())
+}
+```
+
+- 1席なら一人打ち、4席なら半荘戦。`games` は試行数で、`seed` から連続するシードを使いRayonで並列実行する。同名の席も合算しない。`run()` を呼ぶたびに全席・全試行で新しいインスタンスを作る。
+- 生成関数は `Fn + Send + Sync + 'static`。共有したい読み取り専用データは実行前に読み込み、`Arc` を `move` クロージャに渡す。生成に失敗する場合は `try_player("試作", || Ok(Box::new(MyPlayer::new()?)))` を使う。失敗時はシード・席・名前付きのエラーになり、部分集計は返らない。
+- `run()` の代わりに `run_rotated()` を使うと、同じシード範囲で席を循環させ、4配置分の `Report` を返す。上記なら計400半荘。結果の添字は「試作」の席番号に対応する。対照だけの卓も必要な場合は別途実行する。
+- `Report::as_json()` で集計値を参照し、`to_json()` で整形済み文字列を取得できる。`save_json()` は同名ファイルを上書きする。外部登録席には却下件数が0でも診断欄を出す。組み込みCLIと同じ対応モード・診断欄にする場合は `Ai::Baseline.register(builder)` のように登録する。
 
 ロン、ポン、チーの順に解決する。合法なロンを見送ると次の自ツモまで、立直後なら局終了までロンできない。違法な立直は通常打牌、違法な他家への応答は見送りとし、席別の `rejected_actions`（`riichi`、`ron`、`pon`、`chi`）に記録する。競合負けや戦略的な見送りは含まない。従来のAIで却下がなければ項目を省略する。不正な打牌位置やツモ和了は代打せず、シード・局・席と応答を示して中止する。
 
