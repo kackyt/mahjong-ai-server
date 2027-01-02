@@ -8,6 +8,7 @@ type TableState = Pick<
   | "round"
   | "turn"
   | "scores"
+  | "handCounts"
   | "remaining"
   | "sticks"
   | "dora"
@@ -17,10 +18,12 @@ type TableState = Pick<
   | "result"
 >;
 const seats = ["自分", "下家 AI 1", "対面 AI 2", "上家 AI 3"];
+const handSlots = Array.from({ length: 14 }, (_, i) => i);
 
 export function MahjongTable({ game }: { game: TableState }) {
   const [wind, dealer, honba] = game.round;
   const active = game.reaction ? 0 : game.turn;
+  const activeSeats = game.scores.length === 1 ? ["自分"] : seats;
   return (
     <div className="table-area">
       <div className="mahjong-table">
@@ -42,7 +45,7 @@ export function MahjongTable({ game }: { game: TableState }) {
             ))}
           </div>
         </div>
-        {seats.map((name, i) => {
+        {activeSeats.map((name, i) => {
           const angle = -90 * i;
           return (
             <section
@@ -64,12 +67,32 @@ export function MahjongTable({ game }: { game: TableState }) {
                 </div>
               </div>
               <River tiles={game.rivers[i]} />
-              {i !== 0 && game.melds[i].length > 0 && (
-                <section className="open-melds" aria-label="副露">
-                  {game.melds[i].map((p) => (
-                    <Tile key={`${p.paiNum}-${p.id}`} pai={p} className="table-tile" />
-                  ))}
-                </section>
+              {i !== 0 && (
+                <div className="opponent-rack">
+                  <section className="opponent-hand" aria-label="相手の手牌">
+                    {handSlots.slice(0, game.handCounts[i] ?? 0).map((slot) => (
+                      <Tile
+                        key={`${name}-hand-${slot}`}
+                        isOpponent
+                        className="table-tile"
+                        pai={{
+                          paiNum: 0,
+                          id: slot,
+                          isRiichi: false,
+                          isTsumogiri: false,
+                          isNakare: false,
+                        }}
+                      />
+                    ))}
+                  </section>
+                  {game.melds[i].length > 0 && (
+                    <section className="open-melds" aria-label="副露">
+                      {game.melds[i].map((p) => (
+                        <Tile key={`${p.paiNum}-${p.id}`} pai={p} className="table-tile" />
+                      ))}
+                    </section>
+                  )}
+                </div>
               )}
             </section>
           );

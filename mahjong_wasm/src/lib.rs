@@ -11,12 +11,18 @@ mod snapshot;
 #[cfg(test)]
 mod tests;
 
+fn default_players() -> u32 {
+    4
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Rules {
     kuitan: bool,
     atozuke: bool,
     pinfu_tsumo: bool,
+    #[serde(default = "default_players")]
+    players: u32,
 }
 
 #[derive(Deserialize)]
@@ -77,6 +83,9 @@ impl Game {
 
 impl Game {
     fn new(rules: Rules) -> Result<Self, String> {
+        if !matches!(rules.players, 1 | 4) {
+            return Err("プレイヤー人数は1または4を指定してください".into());
+        }
         let mut state = GameStateT::default();
         let mut log = PlayLog::new();
         let rule = RuleT {
@@ -85,7 +94,7 @@ impl Game {
             disable_pinfu_tsumo: !rules.pinfu_tsumo,
             ..RuleT::standard()
         };
-        state.create_with_rule(b"OpenMahjong", 4, &mut log, rule);
+        state.create_with_rule(b"OpenMahjong", rules.players, &mut log, rule);
         state.is_non_duplicate = true;
         let mut game = Self {
             state,
@@ -197,7 +206,8 @@ impl Game {
         Action::Discard { index }
     }
     fn after_discard(&mut self, from: usize, tile: PaiT) -> Result<(), String> {
-        let claims: Vec<_> = (1..4)
+        let player_len = self.state.player_len as usize;
+        let claims: Vec<_> = (1..player_len)
             .filter(|&i| i != from && self.state.check_ron(i, &tile).is_some())
             .collect();
         let ron = from != 0 && !self.missed_ron && self.state.check_ron(0, &tile).is_some();

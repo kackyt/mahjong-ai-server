@@ -54,7 +54,21 @@
 .round-info strong { font-size: 4.4cqmin; }
 .round-info b { font-size: 3.6cqmin; color: #ffdf84; }
 .indicators, .open-melds { display: flex; align-items: center; gap: .4cqmin; }
-.open-melds { position: absolute; left: 34%; bottom: .5%; }
+.opponent-rack {
+  position: absolute;
+  left: 34%;
+  right: 2%;
+  bottom: 1%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1cqmin;
+}
+.opponent-hand {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.25cqmin;
+}
 .open-melds > :nth-child(3n+1) { margin-left: .6cqmin; }
 /* 各席の手前に向かって最大20枚を6枚ずつ並べる。 */
 .table-river {
@@ -69,6 +83,8 @@
 }
 .mahjong-table .table-tile { width: 4.65cqmin; display: block; }
 .mahjong-table .table-tile img { height: 6.4cqmin; }
+.opponent-hand .table-tile { width: 2.8cqmin; }
+.opponent-hand .table-tile img { height: 3.9cqmin; }
 .open-melds .table-tile { width: 3.2cqmin; }
 .open-melds .table-tile img { height: 4.4cqmin; }
 .table-river > div { display: grid; place-items: center; pointer-events: auto; }

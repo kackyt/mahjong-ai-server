@@ -52,7 +52,7 @@ it("自動打牌を有効にすると拒否された打牌のエラーを解除�
 });
 
 it("再試行は直前に適用したルールを使う", async () => {
-  const rules = { kuitan: false, atozuke: true, pinfuTsumo: false };
+  const rules = { kuitan: false, atozuke: true, pinfuTsumo: false, players: 4 as const };
   const broken = engine();
   broken.init.mockRejectedValueOnce(new Error("失敗"));
   const retry = engine();

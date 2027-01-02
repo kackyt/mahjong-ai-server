@@ -9,6 +9,7 @@ interface HandProps {
   onClickTsumo?: () => void;
   className?: string;
   disableInteraction?: boolean;
+  isOpponent?: boolean;
 }
 
 export const Hand = ({
@@ -18,7 +19,9 @@ export const Hand = ({
   onClickTsumo,
   className,
   disableInteraction = false,
+  isOpponent = false,
 }: HandProps) => {
+  const disabled = disableInteraction || isOpponent;
   return (
     <div
       className={cx(
@@ -37,7 +40,8 @@ export const Hand = ({
           <Tile
             key={`${p.paiNum}-${p.id}`}
             pai={p}
-            onClick={!disableInteraction && onClickTile ? () => onClickTile(i) : undefined}
+            isOpponent={isOpponent}
+            onClick={!disabled && onClickTile ? () => onClickTile(i) : undefined}
           />
         ))}
       </div>
@@ -46,7 +50,8 @@ export const Hand = ({
         {tsumo && (
           <Tile
             pai={tsumo}
-            onClick={!disableInteraction && onClickTsumo ? onClickTsumo : undefined}
+            isOpponent={isOpponent}
+            onClick={!disabled && onClickTsumo ? onClickTsumo : undefined}
           />
         )}
       </div>
