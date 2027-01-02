@@ -293,6 +293,7 @@ impl AgariBehavior for GameStateT {
                         agari.toitsu.m[(num % 9) as usize] += 1;
                     }
 
+                    // 字牌は上で数えたため、ここでは数牌の1・9（老頭牌）だけを么九牌に数える。
                     if num < 27 && matches!(num % 9, 0 | 8) {
                         agari.n_yaochu += 1;
                     }
