@@ -60,7 +60,7 @@ def main():
     parser.add_argument('--target', default='type4')
     parser.add_argument('--reference', default='baseline')
     parser.add_argument('--seed', type=int, default=0)
-    parser.add_argument('--solo', type=int, default=2, help='各AIの一人打ち局数')
+    parser.add_argument('--solo', type=int, default=2, help='各AIの一人打ち局数（0で省略）')
     parser.add_argument('--hanchan', type=int, default=4, help='対象AIの半荘数（4の倍数）')
     parser.add_argument('--wall', choices=['duplicate', 'shared'], default='duplicate')
     args = parser.parse_args()
@@ -68,8 +68,8 @@ def main():
                                             or s.startswith('-') for s in (args.target, args.reference)):
         parser.error('CLIで使える異なる2つのAI名を指定してください')
     n = args.hanchan // 4
-    if args.hanchan % 4 or min(n, args.solo) < 1 or max(n, args.solo) >= 2**32:
-        parser.error('一人打ちは正の局数、対象AIの半荘数は正の4の倍数で指定してください')
+    if args.hanchan % 4 or n < 1 or args.solo < 0 or max(n, args.solo) >= 2**32:
+        parser.error('一人打ちは0以上の局数、対象AIの半荘数は正の4の倍数で指定してください')
     if args.seed < 0 or args.seed + max(n, args.solo) > 2**64:
         parser.error('シードがu64の範囲外です')
     if not Path('simulator/Cargo.toml').is_file():
@@ -114,8 +114,11 @@ def main():
                   modified=bool(subprocess.check_output(['git','status','--porcelain','--',
                       'Cargo.toml','Cargo.lock','mahjong_ai/src','mahjong_core/src','simulator/src'])))
     save('config.json', config)
-    a = run('solo-target', [args.target])
-    b = run('solo-reference', [args.reference])
+    solo = None
+    if args.solo:
+        a = run('solo-target', [args.target])
+        b = run('solo-reference', [args.reference])
+        solo = compare([(a, 0)], [(b, 0)])
     control = run('control', [args.reference] * 4)
     target, reference, seats = [], [], []
     for seat in range(4):
@@ -124,7 +127,7 @@ def main():
         target.append((run(f'seat-{seat}', players), seat))
         reference.append((control, seat))
         seats.append(compare(target[-1:], reference[-1:])['delta'])
-    summary = dict(config=config, runs=runs, solo=compare([(a, 0)], [(b, 0)]),
+    summary = dict(config=config, runs=runs, solo=solo,
                    four=compare(target, reference), seat_deltas=seats, four_unique_seeds=n)
     save('summary.json', summary)
     print(out / 'summary.json')

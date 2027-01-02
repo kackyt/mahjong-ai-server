@@ -612,9 +612,7 @@ mod tests {
 
         // 3. remain_counts 不足ケース
         {
-            for i in 0..34 {
-                wrapper.remain_counts[i] = 0;
-            }
+            wrapper.remain_counts[..34].fill(0);
             let ctx = SearchContext {
                 wrapper: &wrapper,
                 shanten_base: 0,

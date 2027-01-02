@@ -1,6 +1,3 @@
-mod simulation;
-mod statistics;
-mod strategy;
 use anyhow::Result;
 use clap::{Parser, ValueEnum};
 use mahjong_ai::evaluator::eval_sutehai;
@@ -12,6 +9,7 @@ use mahjong_core::{
 };
 use rayon::prelude::*;
 use serde::Serialize;
+use simulator::{simulation, statistics, strategy};
 use std::fs::File;
 use std::io::Write;
 use strategy::Ai;
@@ -86,6 +84,9 @@ fn simulate(args: &Command, mode: &str) -> Result<()> {
     } else {
         vec![args.ai.unwrap_or(Ai::Type4); if solo { 1 } else { 4 }]
     };
+    for ai in &ais {
+        ai.validate(solo)?;
+    }
     let wall = args.wall.unwrap_or(Wall::Duplicate);
     anyhow::ensure!(
         args.seed.checked_add(u64::from(args.games - 1)).is_some(),
@@ -96,7 +97,6 @@ fn simulate(args: &Command, mode: &str) -> Result<()> {
         .map(|i| {
             let seed = args.seed + u64::from(i);
             simulation::play(seed, &ais, wall == Wall::Shared)
-                .map_err(|e| e.context(format!("seed={seed}")))
         })
         .try_reduce(statistics::Stats::default, |a, b| Ok(a.merge(b)))?;
     let summary = serde_json::json!({

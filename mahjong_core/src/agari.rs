@@ -1200,8 +1200,10 @@ mod rule_tests {
 
     #[test]
     fn pinfu_tsumo_and_rule_roundtrip() {
-        let mut game = GameStateT::default();
-        game.rule = RuleT::standard();
+        let mut game = GameStateT {
+            rule: RuleT::standard(),
+            ..Default::default()
+        };
         let hand = [0, 11, 19, 14].map(|n| group(MentsuType::TYPE_SHUNTSU, n));
         let mut hand = hand.to_vec();
         hand.push(group(MentsuType::TYPE_ATAMA, 6));
@@ -1216,8 +1218,10 @@ mod rule_tests {
 
     #[test]
     fn open_hand_rules() {
-        let mut game = GameStateT::default();
-        game.rule = RuleT::standard();
+        let mut game = GameStateT {
+            rule: RuleT::standard(),
+            ..Default::default()
+        };
         let hand = [
             group(MentsuType::TYPE_ATAMA, 6),
             group(MentsuType::TYPE_SHUNTSU, 11),

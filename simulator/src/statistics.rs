@@ -19,6 +19,7 @@ pub struct Stats {
 struct Seat {
     /// 和了数
     wins: i64,
+    rejected: BTreeMap<&'static str, i64>,
     /// 和了点の合計。本場と供託は含まない
     points: i64,
     /// 和了した巡目の合計
@@ -51,6 +52,9 @@ fn rate(n: i64, d: i64) -> f64 {
 }
 
 impl Stats {
+    pub(crate) fn reject(&mut self, seat: usize, kind: &'static str) {
+        *self.seats[seat].rejected.entry(kind).or_default() += 1;
+    }
     /// 和了した席の点数・巡目・役を加算する。
     pub fn win(&mut self, i: usize, a: Agari, turn: i64) {
         let p = &mut self.seats[i];
@@ -100,6 +104,9 @@ impl Stats {
         self.draws += b.draws;
         for (r, p) in self.seats.iter_mut().zip(b.seats) {
             r.wins += p.wins;
+            for (kind, count) in p.rejected {
+                *r.rejected.entry(kind).or_default() += count;
+            }
             r.points += p.points;
             r.turns += p.turns;
             r.ready += p.ready;
@@ -140,6 +147,13 @@ impl Stats {
                     "riichi_rate": rate(p.riichi,n),
                     "yaku": yaku
                 });
+                if matches!(ai, Ai::Mock) || !p.rejected.is_empty() {
+                    let mut counts = json!({"riichi":0,"ron":0,"pon":0,"chi":0});
+                    for (kind, count) in &p.rejected {
+                        counts[*kind] = json!(count);
+                    }
+                    v["rejected_actions"] = counts;
+                }
                 // 他家がいないと成立しない指標は四人打ちだけに出力する。
                 if ais.len() == 4 {
                     let rank_sum = p

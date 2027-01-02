@@ -43,6 +43,34 @@ fn repeatable() {
     }
 }
 #[test]
+fn mixed_seats_are_independent_and_repeatable() {
+    for wall in ["duplicate", "shared"] {
+        let args = [
+            "--mode",
+            "4p",
+            "--players",
+            "mock,baseline,mock,baseline",
+            "--games",
+            "2",
+            "--wall",
+            wall,
+        ];
+        let a = run(&args, "1");
+        assert!(a.status.success(), "{}", String::from_utf8_lossy(&a.stderr));
+        assert_eq!(a.stdout, run(&args, "4").stdout);
+        let d: serde_json::Value = serde_json::from_slice(&a.stdout).unwrap();
+        for i in [0, 2] {
+            let p = &d["players"][i];
+            assert_eq!(p["ai"], "mock");
+            assert_eq!(p["riichi_rate"], 0.0);
+            assert_eq!(p["call_rate"], 0.0);
+            assert_eq!(p["rejected_actions"]["ron"], 0);
+        }
+    }
+    assert!(run(&["--mode", "4p", "--ai", "mock"], "1").status.success());
+    assert!(!run(&["--mode", "1p", "--ai", "mock"], "1").status.success());
+}
+#[test]
 fn rejects_bad_input() {
     for args in [
         vec![
