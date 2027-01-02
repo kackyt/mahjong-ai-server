@@ -1,6 +1,8 @@
 #[cfg(feature = "engine")]
 pub mod agari;
 #[cfg(feature = "engine")]
+pub mod fast_agari;
+#[cfg(feature = "engine")]
 pub mod fbs_utils;
 #[cfg(feature = "engine")]
 pub mod game_process;

@@ -166,7 +166,8 @@ pub fn add_machi_to_mentsu(mentsu: &[Vec<Mentsu>], p: &Pai) -> Vec<Vec<Mentsu>> 
     result
 }
 
-fn dora_pai_num(pai_num: u8) -> u8 {
+/// ドラ表示牌の牌番号から、ドラになる牌番号を求める。
+pub fn dora_pai_num(pai_num: u8) -> u8 {
     // 北
     if pai_num == 30 {
         return 27;
@@ -898,7 +899,7 @@ fn is_honitsu(state: &AgariState) -> Option<(String, i32)> {
 
 fn is_junchan(state: &AgariState) -> Option<(String, i32)> {
     if state.n_yaochu >= 5 && state.n_shuntsu > 0 && state.n_zihai == 0 {
-        return Some(("混全帯么九".to_string(), if state.menzen { 2 } else { 1 }));
+        return Some(("純全帯么九".to_string(), if state.menzen { 3 } else { 2 }));
     }
 
     None
@@ -1253,6 +1254,55 @@ mod rule_tests {
                 .get_yaku_list()
                 .len(),
             1
+        );
+    }
+
+    #[test]
+    fn junchan_and_chanta_names_and_han() {
+        let game = GameStateT {
+            rule: RuleT::standard(),
+            ..Default::default()
+        };
+        // 純全帯么九（門前: 3翻, 副露: 2翻）
+        let junchan_hand = [
+            group(MentsuType::TYPE_SHUNTSU, 0),  // 123m
+            group(MentsuType::TYPE_SHUNTSU, 6),  // 789m
+            group(MentsuType::TYPE_SHUNTSU, 9),  // 123p
+            group(MentsuType::TYPE_SHUNTSU, 15), // 789p
+            group(MentsuType::TYPE_ATAMA, 18),   // 11s
+        ];
+        let closed_yaku = game.get_agari(0, &junchan_hand, &[], true).get_yaku_list();
+        assert!(
+            closed_yaku.contains(&("純全帯么九".to_string(), 3)),
+            "expected 純全帯么九 3 han, got {closed_yaku:?}"
+        );
+        let open_yaku = game
+            .get_agari(0, &junchan_hand[1..], &[junchan_hand[0]], true)
+            .get_yaku_list();
+        assert!(
+            open_yaku.contains(&("純全帯么九".to_string(), 2)),
+            "expected 純全帯么九 2 han, got {open_yaku:?}"
+        );
+
+        // 混全帯么九（字牌あり、門前: 2翻, 副露: 1翻）
+        let chanta_hand = [
+            group(MentsuType::TYPE_SHUNTSU, 0),  // 123m
+            group(MentsuType::TYPE_SHUNTSU, 6),  // 789m
+            group(MentsuType::TYPE_SHUNTSU, 9),  // 123p
+            group(MentsuType::TYPE_SHUNTSU, 15), // 789p
+            group(MentsuType::TYPE_ATAMA, 27),   // 東東
+        ];
+        let chanta_closed = game.get_agari(0, &chanta_hand, &[], true).get_yaku_list();
+        assert!(
+            chanta_closed.contains(&("混全帯么九".to_string(), 2)),
+            "expected 混全帯么九 2 han, got {chanta_closed:?}"
+        );
+        let chanta_open = game
+            .get_agari(0, &chanta_hand[1..], &[chanta_hand[0]], true)
+            .get_yaku_list();
+        assert!(
+            chanta_open.contains(&("混全帯么九".to_string(), 1)),
+            "expected 混全帯么九 1 han, got {chanta_open:?}"
         );
     }
 }
