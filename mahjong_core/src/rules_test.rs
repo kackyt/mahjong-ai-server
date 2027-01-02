@@ -1,5 +1,9 @@
 use super::*;
-use crate::{agari::AgariState, play_log::PlayLog};
+use crate::{
+    agari::AgariState,
+    fast_agari::{best_agari_score_from_counts, AgariContext},
+    play_log::PlayLog,
+};
 
 const PINFU: [u8; 13] = [0, 1, 2, 6, 6, 11, 12, 13, 14, 15, 19, 20, 21];
 
@@ -461,5 +465,133 @@ fn calls_preserve_duplicate_draws() {
             assert_eq!(s.players[i].tsumohai.get_pai_id(), [28, 58, 88, 118][i]);
             s.sutehai(&mut log, 13, false).unwrap();
         }
+    }
+}
+
+fn call(s: &mut GameStateT, i: usize, kind: MentsuType, n: u8) {
+    let p = &mut s.players[i];
+    let m = &mut p.mentsu[p.mentsu_len as usize];
+    m.mentsu_type = kind;
+    m.pai_len = match kind {
+        MentsuType::TYPE_ANKAN | MentsuType::TYPE_MINKAN => 4,
+        _ => 3,
+    };
+    for v in &mut m.pai_list[..m.pai_len as usize] {
+        v.pai_num = n;
+        v.id = 3;
+    }
+    p.mentsu_len += 1;
+}
+
+/// 席1の和了を求める。AI用の高速計算でも同じ点数になることを合わせて確かめる。
+fn agari_of(s: &mut GameStateT, n: u8, is_ron: bool) -> Option<Agari> {
+    let agari = if is_ron {
+        s.ron_value(1, &tile(n))
+    } else {
+        s.teban = 1;
+        s.players[1].is_tsumo = true;
+        s.players[1].tsumohai = tile(n);
+        s.clone().tsumo_agari(&mut PlayLog::new()).ok()
+    };
+    let mut counts = [0u8; 34];
+    counts[n as usize] = 1;
+    for p in s.players[1].hand() {
+        counts[p.pai_num as usize] += 1;
+    }
+    let calls = s.players[1].mentsu_len as usize;
+    let ctx = AgariContext::from_game_state_actual(s, 1);
+    assert_eq!(
+        best_agari_score_from_counts(&ctx, &counts, n, calls, !is_ron),
+        agari.as_ref().map_or(0, |a| a.score),
+        "高速計算と点数が違う: {agari:?}"
+    );
+    agari
+}
+
+fn yaku_names(agari: &Agari) -> Vec<&str> {
+    agari.yaku.iter().map(|(name, _)| name.as_str()).collect()
+}
+
+#[test]
+fn toitoi_counts_kans_as_triplets() {
+    for kan in [MentsuType::TYPE_MINKAN, MentsuType::TYPE_ANKAN] {
+        let mut s = game();
+        // 111索・北単騎に、2筒ポン・4萬の槓・7筒ポン
+        hand(&mut s, 1, &[18, 18, 18, 30]);
+        call(&mut s, 1, MentsuType::TYPE_KOUTSU, 10);
+        call(&mut s, 1, kan, 3);
+        call(&mut s, 1, MentsuType::TYPE_KOUTSU, 15);
+        let agari = agari_of(&mut s, 30, true).expect("対々和で和了できる");
+        assert_eq!(yaku_names(&agari), ["対々和"]);
+    }
+}
+
+#[test]
+fn triplet_completed_by_ron_is_not_concealed() {
+    // 777萬・222索・888索・88筒・北北のシャンポン待ち
+    let tiles = [6, 6, 6, 19, 19, 19, 25, 25, 25, 16, 16, 30, 30];
+    let mut s = game();
+    hand(&mut s, 1, &tiles);
+    let ron = agari_of(&mut s, 30, true).unwrap();
+    assert_eq!(yaku_names(&ron), ["対々和", "三暗刻"]);
+    assert_eq!(ron.score, 8000);
+    let tsumo = agari_of(&mut s, 30, false).unwrap();
+    assert_eq!(yaku_names(&tsumo), ["四暗刻"]);
+}
+
+#[test]
+fn suuankou_tanki_is_still_valid_by_ron() {
+    let mut s = game();
+    hand(
+        &mut s,
+        1,
+        &[6, 6, 6, 19, 19, 19, 25, 25, 25, 16, 16, 16, 30],
+    );
+    let agari = agari_of(&mut s, 30, true).unwrap();
+    assert_eq!(yaku_names(&agari), ["四暗刻単騎"]);
+}
+
+#[test]
+fn triplet_completed_by_ron_scores_as_open_for_fu() {
+    let mut s = game();
+    // 111萬・345索・678索・33萬・55筒。5筒ロンは 20 + 10 + 8 + 2 = 40符
+    hand(&mut s, 1, &[0, 0, 0, 2, 2, 13, 13, 20, 21, 22, 23, 24, 25]);
+    s.players[1].is_riichi = true;
+    let ron = agari_of(&mut s, 13, true).unwrap();
+    assert_eq!((ron.han, ron.fu, ron.score), (1, 40, 1300));
+}
+
+#[test]
+fn honroutou_requires_every_group_to_be_terminal_or_honor() {
+    let mut s = game();
+    hand(&mut s, 1, &[19, 19, 19, 29]);
+    for n in [32, 28, 27] {
+        call(&mut s, 1, MentsuType::TYPE_KOUTSU, n);
+    }
+    // 222索があるので混老頭ではない
+    let agari = agari_of(&mut s, 29, true).unwrap();
+    assert!(!yaku_names(&agari).contains(&"混老頭"), "{agari:?}");
+    assert_eq!(agari.han, 7);
+
+    // 雀頭だけが中張牌の場合も混老頭ではない
+    let mut s = game();
+    hand(&mut s, 1, &[18, 18, 18, 19]);
+    for n in [32, 28, 27] {
+        call(&mut s, 1, MentsuType::TYPE_KOUTSU, n);
+    }
+    let agari = agari_of(&mut s, 19, true).unwrap();
+    assert!(!yaku_names(&agari).contains(&"混老頭"), "{agari:?}");
+}
+
+#[test]
+fn honroutou_accepts_kans() {
+    for kind in [MentsuType::TYPE_KOUTSU, MentsuType::TYPE_MINKAN] {
+        let mut s = game();
+        hand(&mut s, 1, &[18, 18, 18, 29]);
+        call(&mut s, 1, kind, 32);
+        call(&mut s, 1, MentsuType::TYPE_KOUTSU, 0);
+        call(&mut s, 1, MentsuType::TYPE_KOUTSU, 17);
+        let agari = agari_of(&mut s, 29, true).unwrap();
+        assert_eq!(yaku_names(&agari), ["対々和", "混老頭", "役牌 發"]);
     }
 }

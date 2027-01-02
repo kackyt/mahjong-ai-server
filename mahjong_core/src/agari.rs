@@ -29,6 +29,7 @@ pub struct AgariState {
     pub toitsu: Koutsu,
     pub n_toitsu: i32,
     pub n_shuntsu: i32,
+    /// 刻子の数。槓子も含む。
     pub n_koutsu: i32,
     pub n_ankou: i32,
     pub n_kantsu: i32,
@@ -54,7 +55,8 @@ pub struct Agari {
     pub yaku: Vec<(String, i32)>, // 役名, 飜数
 }
 
-fn is_tanki(mentsu: &Mentsu) -> bool {
+/// 和了牌を含む組か。雀頭なら単騎待ち、刻子ならシャンポン待ちになる。
+fn has_agari_pai(mentsu: &Mentsu) -> bool {
     mentsu
         .pai_list()
         .iter()
@@ -255,7 +257,7 @@ impl AgariBehavior for GameStateT {
             // 13面待ちの判定: あがり牌が雀頭（ペア）を構成している場合
             if mentsu
                 .iter()
-                .any(|m| m.mentsu_type() == MentsuType::TYPE_ATAMA && is_tanki(m))
+                .any(|m| m.mentsu_type() == MentsuType::TYPE_ATAMA && has_agari_pai(m))
             {
                 agari.tanki = true;
             }
@@ -267,7 +269,7 @@ impl AgariBehavior for GameStateT {
                 MentsuType::TYPE_ATAMA => {
                     let num = item.pai_list().get(0).pai_num();
                     agari.n_toitsu += 1;
-                    if is_tanki(item) {
+                    if has_agari_pai(item) {
                         agari.tanki = true;
                         agari.fu += 2;
                     }
@@ -300,8 +302,10 @@ impl AgariBehavior for GameStateT {
                 }
                 MentsuType::TYPE_KOUTSU => {
                     agari.n_koutsu += 1;
-                    agari.n_ankou += 1;
-                    let mut fu = 4;
+                    // ロン牌で完成した刻子は明刻として扱う。
+                    let is_ankou = !(is_ron && has_agari_pai(item));
+                    agari.n_ankou += i32::from(is_ankou);
+                    let mut fu = if is_ankou { 4 } else { 2 };
                     let num = item.pai_list().get(0).pai_num();
 
                     if num >= 27 {
@@ -377,6 +381,7 @@ impl AgariBehavior for GameStateT {
             match item.mentsu_type() {
                 MentsuType::TYPE_ANKAN => {
                     agari.n_kantsu += 1;
+                    agari.n_koutsu += 1;
                     agari.n_ankou += 1;
                     let mut fu = 16;
                     let num = item.pai_list().get(0).pai_num();
@@ -414,6 +419,7 @@ impl AgariBehavior for GameStateT {
                 }
                 MentsuType::TYPE_MINKAN => {
                     agari.n_kantsu += 1;
+                    agari.n_koutsu += 1;
                     let mut fu = 8;
                     let num = item.pai_list().get(0).pai_num();
                     if num >= 27 {
@@ -835,7 +841,7 @@ fn is_sanshoku_doukou(state: &AgariState) -> Option<(String, i32)> {
 fn is_honroutou(state: &AgariState) -> Option<(String, i32)> {
     if state.n_shuntsu == 0
         && state.n_zihai > 0
-        && ((state.n_yaochu >= 4 && state.n_koutsu == 4)
+        && ((state.n_yaochu >= 5 && state.n_koutsu == 4)
             || (state.n_yaochu >= 7 && state.n_toitsu >= 7))
     {
         return Some(("混老頭".to_string(), 2));

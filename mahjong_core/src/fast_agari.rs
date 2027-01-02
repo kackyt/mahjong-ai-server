@@ -69,6 +69,7 @@ pub struct AgariContext {
     pub koutsu_s: [u8; 9],
     pub koutsu_z: [u8; 7],
     pub n_shuntsu_open: u8,
+    /// 副露の刻子の数。槓子（暗槓を含む）も数える。
     pub n_koutsu_open: u8,
     pub n_ankou_open: u8,
     pub n_kantsu_open: u8,
@@ -214,11 +215,13 @@ impl AgariContext {
             match mtype {
                 MentsuType::TYPE_ANKAN => {
                     ctx.n_kantsu_open += 1;
+                    ctx.n_koutsu_open += 1;
                     ctx.n_ankou_open += 1;
                     ctx.add_koutsu(num, 16);
                 }
                 MentsuType::TYPE_MINKAN => {
                     ctx.n_kantsu_open += 1;
+                    ctx.n_koutsu_open += 1;
                     ctx.add_koutsu(num, 8);
                 }
                 MentsuType::TYPE_KOUTSU => {
@@ -433,31 +436,33 @@ pub fn eval_standard_han_fu(
                     + ctx.uradora_table[num as usize] as i32)
                     * 3;
                 n_koutsu += 1;
-                n_ankou += 1;
-                let mut mfu = 4;
+                // ロン牌で完成した刻子は明刻として扱う
+                let is_ankou = is_tsumo || !is_agari;
+                n_ankou += u8::from(is_ankou);
+                let mut mfu = if is_ankou { 4 } else { 2 };
                 if num >= 27 {
-                    mfu = 8;
+                    mfu *= 2;
                     n_zihai += 1;
                     n_yaochu += 1;
                     koutsu_z[(num - 27) as usize] += 1;
                 } else if num >= 18 {
                     let r = (num - 18) as usize;
                     if r == 0 || r == 8 {
-                        mfu = 8;
+                        mfu *= 2;
                         n_yaochu += 1;
                     }
                     koutsu_s[r] += 1;
                 } else if num >= 9 {
                     let r = (num - 9) as usize;
                     if r == 0 || r == 8 {
-                        mfu = 8;
+                        mfu *= 2;
                         n_yaochu += 1;
                     }
                     koutsu_p[r] += 1;
                 } else {
                     let r = num as usize;
                     if r == 0 || r == 8 {
-                        mfu = 8;
+                        mfu *= 2;
                         n_yaochu += 1;
                     }
                     koutsu_m[r] += 1;
@@ -632,7 +637,7 @@ pub fn eval_standard_han_fu(
         }
     }
     // 混老頭
-    if n_shuntsu == 0 && n_zihai > 0 && n_yaochu >= 4 && n_koutsu == 4 {
+    if n_shuntsu == 0 && n_zihai > 0 && n_yaochu >= 5 && n_koutsu == 4 {
         base_han += 2;
     }
     // 小三元
