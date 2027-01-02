@@ -293,7 +293,7 @@ impl AgariBehavior for GameStateT {
                         agari.toitsu.m[(num % 9) as usize] += 1;
                     }
 
-                    if (num % 9) == 0 || (num % 9) == 8 {
+                    if num < 27 && matches!(num % 9, 0 | 8) {
                         agari.n_yaochu += 1;
                     }
                 }
@@ -1255,6 +1255,29 @@ mod rule_tests {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn east_pair_does_not_make_a_middle_sequence_count_for_chanta() {
+        let game = GameStateT {
+            rule: RuleT::standard(),
+            ..Default::default()
+        };
+        // 東の雀頭を二重に数えると、345索があっても混全帯么九になる。
+        let hand = [
+            group(MentsuType::TYPE_ATAMA, 27),
+            group(MentsuType::TYPE_KOUTSU, 0),
+            group(MentsuType::TYPE_SHUNTSU, 9),
+            group(MentsuType::TYPE_SHUNTSU, 20),
+        ];
+        let chi = group(MentsuType::TYPE_SHUNTSU, 15);
+        let agari = game.get_agari(1, &hand, &[chi], false);
+        assert!(
+            agari.get_yaku_list().is_empty(),
+            "{:?}",
+            agari.get_yaku_list()
+        );
+        assert_eq!(agari.n_yaochu, 4);
     }
 
     #[test]
