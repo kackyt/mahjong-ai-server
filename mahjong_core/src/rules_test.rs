@@ -1,9 +1,9 @@
 use super::*;
 use crate::{
-    agari::AgariState,
     fast_agari::{best_agari_score_from_counts, AgariContext},
     play_log::PlayLog,
 };
+use rand::{rngs::StdRng, Rng, SeedableRng};
 
 const PINFU: [u8; 13] = [0, 1, 2, 6, 6, 11, 12, 13, 14, 15, 19, 20, 21];
 
@@ -53,14 +53,13 @@ fn custom_rules_survive_start_and_ecs() {
 #[test]
 fn kiriage_boundaries() {
     for (fu, han) in [(30, 4), (60, 3)] {
-        let mut a = AgariState {
-            fu,
-            ..Default::default()
+        let mut s = game();
+        let score = |s: &GameStateT| {
+            AgariContext::from_game_state(s, 0, false).calc_score_from_han_fu(han, fu, 0)
         };
-        let yaku = [("混一色".to_string(), han)];
-        assert_eq!(a.get_agari(&yaku).score, 7700);
-        a.kiriage = true;
-        assert_eq!(a.get_agari(&yaku).score, 8000);
+        assert_eq!(score(&s), 7700);
+        s.rule.enable_kiriage = true;
+        assert_eq!(score(&s), 8000);
     }
 }
 
@@ -594,4 +593,114 @@ fn honroutou_accepts_kans() {
         let agari = agari_of(&mut s, 29, true).unwrap();
         assert_eq!(yaku_names(&agari), ["対々和", "混老頭", "役牌 發"]);
     }
+}
+
+#[test]
+fn chiitoi_flush_requires_all_seven_pairs() {
+    // 筒子6組 + 索子1組: 清一色ではない
+    let mut s = game();
+    hand(
+        &mut s,
+        1,
+        &[10, 10, 11, 11, 12, 12, 14, 14, 15, 15, 17, 21, 21],
+    );
+    let agari = agari_of(&mut s, 17, true).unwrap();
+    assert_eq!(yaku_names(&agari), ["七対子"]);
+
+    // 萬子4組 + 字牌1組 + 筒子2組: 混一色ではない
+    let mut s = game();
+    hand(&mut s, 1, &[0, 0, 2, 2, 4, 4, 6, 6, 30, 30, 10, 10, 13]);
+    let agari = agari_of(&mut s, 13, true).unwrap();
+    assert_eq!(yaku_names(&agari), ["七対子"]);
+
+    // 7組すべてが条件を満たせば付く
+    let mut s = game();
+    hand(&mut s, 1, &[0, 0, 2, 2, 4, 4, 5, 5, 7, 7, 8, 8, 30]);
+    let agari = agari_of(&mut s, 30, true).unwrap();
+    assert_eq!(yaku_names(&agari), ["七対子", "混一色"]);
+}
+
+#[test]
+fn chuuren_is_a_yakuman_in_settlement() {
+    let mut s = game();
+    hand(&mut s, 1, &[0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 8]);
+    for is_ron in [true, false] {
+        let agari = agari_of(&mut s, 4, is_ron).unwrap();
+        assert_eq!(yaku_names(&agari), ["九蓮宝燈"]);
+        assert_eq!((agari.han, agari.score), (13, 32000));
+    }
+}
+
+/// 面子分解と集計の経路が違う2つの入口で、点数が常に同じになる。
+#[test]
+fn random_hands_score_the_same_in_both_entry_points() {
+    let mut rng = StdRng::seed_from_u64(1);
+    let mut wins = 0;
+    while wins < 3000 {
+        let mut s = game();
+        s.bakaze = rng.gen_range(0..2);
+        s.oya = [0, 2, 3][rng.gen_range(0..3)];
+        s.rule.aka_type = rng.gen_range(0..3);
+        s.rule.enable_kuitan = rng.gen();
+        s.rule.enable_atozuke = rng.gen();
+        s.rule.enable_kiriage = rng.gen();
+        s.rule.disable_pinfu_tsumo = rng.gen();
+        let dora = [tile(rng.gen_range(0..34)), tile(rng.gen_range(0..34))];
+        s.copy_dora(&dora[..1]);
+        s.copy_uradora(&dora[1..]);
+
+        // 一色に寄せた手を混ぜ、染め手や役満も通るようにする
+        let suit = rng.gen_range(0..6);
+        let calls = rng.gen_range(0..4);
+        let mut tiles = vec![];
+        for i in 0..5 {
+            let mut n = rng.gen_range(0..34u8);
+            if suit < 3 && n < 27 {
+                n = suit * 9 + n % 9;
+            }
+            if i == 4 {
+                tiles.extend([n; 2]);
+            } else if i < calls {
+                let kinds = [
+                    MentsuType::TYPE_KOUTSU,
+                    MentsuType::TYPE_MINKAN,
+                    MentsuType::TYPE_ANKAN,
+                ];
+                call(&mut s, 1, kinds[rng.gen_range(0..3)], n);
+            } else if n < 27 && n % 9 < 7 && rng.gen_bool(0.7) {
+                tiles.extend([n, n + 1, n + 2]);
+            } else {
+                tiles.extend([n; 3]);
+            }
+        }
+        let mut owned = [0u32; 34];
+        for &n in &tiles {
+            owned[n as usize] += 1;
+        }
+        for m in s.players[1].calls() {
+            owned[m.pai_list[0].pai_num as usize] += m.pai_len;
+        }
+        if owned.iter().any(|&n| n > 4) {
+            continue;
+        }
+        let win = tiles.swap_remove(rng.gen_range(0..tiles.len()));
+        hand(&mut s, 1, &tiles);
+        for p in &mut s.players[1].tehai[..tiles.len()] {
+            p.id = rng.gen_range(0..4);
+        }
+        s.players[1].is_riichi = calls == 0 && rng.gen();
+        wins += i32::from(agari_of(&mut s, win, rng.gen()).is_some());
+    }
+}
+
+#[test]
+fn four_wind_pairs_are_not_shousuushii() {
+    let mut s = game();
+    hand(
+        &mut s,
+        1,
+        &[27, 27, 28, 28, 29, 29, 30, 30, 1, 1, 12, 12, 23],
+    );
+    let agari = agari_of(&mut s, 23, true).unwrap();
+    assert_eq!(yaku_names(&agari), ["七対子"]);
 }

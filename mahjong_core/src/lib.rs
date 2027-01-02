@@ -14,6 +14,8 @@ pub mod mahjong_generated;
 pub mod play_log;
 mod rule_config;
 pub mod shanten;
+#[cfg(feature = "engine")]
+pub mod yaku;
 
 #[cfg(feature = "ecs")]
 pub mod components;

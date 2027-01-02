@@ -101,6 +101,14 @@ pub fn calc_machi_coef(ctx: &SearchContext, current_counts: &[u8; 34], machi_hai
     final_ret
 }
 
+/// 手番の席がツモ和了したときの点数。役がなければ 0。
+fn tsumo_score(ctx: &SearchContext, mentsu: Vec<Mentsu>, open_mentsu: &[Mentsu]) -> f64 {
+    let game_state = ctx.wrapper.game_state;
+    game_state
+        .get_best_agari(game_state.teban as usize, &[mentsu], open_mentsu, 0, false)
+        .map_or(0.0, |agari| agari.score as f64)
+}
+
 pub fn calc_score(
     ctx: &SearchContext,
     current_counts: &mut [u8; 34],
@@ -236,27 +244,7 @@ fn calc_score_inner(
                 }
                 test_mentsu[idx] = m_mod.pack();
 
-                let agari_state = ctx.wrapper.game_state.get_agari(
-                    ctx.wrapper.game_state.teban as usize,
-                    &test_mentsu,
-                    &open_mentsu,
-                    false,
-                );
-
-                let mut yakus = ctx
-                    .wrapper
-                    .game_state
-                    .get_condition_yaku(ctx.wrapper.game_state.teban as usize, &agari_state);
-                yakus.extend(agari_state.get_yaku_list());
-                yakus.extend(ctx.wrapper.game_state.get_dora_yaku(
-                    ctx.wrapper.game_state.teban as usize,
-                    &test_mentsu,
-                    &open_mentsu,
-                    0,
-                ));
-
-                let agari_res = agari_state.get_agari(&yakus);
-                let score = agari_res.score as f64;
+                let score = tsumo_score(ctx, test_mentsu, &open_mentsu);
                 if score > 0.0 {
                     let machi_coef = calc_machi_coef(ctx, current_counts, machi_hai_candidate);
                     let term = 0.8 * probability * probability * score + 0.2 * probability * score;
@@ -509,25 +497,7 @@ pub fn chiitoi_point(
             m.pai_list[0].flag = MentsuFlag::FLAG_AGARI;
             test_mentsu[0] = m.pack();
 
-            let agari_state = ctx.wrapper.game_state.get_agari(
-                ctx.wrapper.game_state.teban as usize,
-                &test_mentsu,
-                &[],
-                false,
-            );
-            let mut yakus = ctx
-                .wrapper
-                .game_state
-                .get_condition_yaku(ctx.wrapper.game_state.teban as usize, &agari_state);
-            yakus.extend(agari_state.get_yaku_list());
-            yakus.extend(ctx.wrapper.game_state.get_dora_yaku(
-                ctx.wrapper.game_state.teban as usize,
-                &test_mentsu,
-                &[],
-                0,
-            ));
-            let agari_res = agari_state.get_agari(&yakus);
-            let score = agari_res.score as f64;
+            let score = tsumo_score(ctx, test_mentsu, &[]);
 
             return 0.8 * probability * probability * score + 0.2 * probability * score;
         }
