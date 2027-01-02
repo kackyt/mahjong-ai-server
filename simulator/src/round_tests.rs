@@ -222,6 +222,82 @@ fn passing_ron_accepts_deposit_and_blocks_next_ron() {
     );
 }
 #[test]
+fn passing_tsumo_is_temporary_only_without_riichi() {
+    for riichi in [false, true] {
+        let missed = missed_after_discard(false, riichi, true);
+        assert!(missed, "ツモ見送り直後はロン不可: 立直={riichi}");
+        assert_eq!(missed_after_discard(missed, riichi, false), riichi);
+    }
+}
+
+#[test]
+fn chi_after_passing_ron_allows_ron_before_next_draw() {
+    struct Caller;
+    impl Player for Caller {
+        fn turn(&mut self, v: &View, _: bool, _: u64) -> Result<Turn> {
+            // チー直後に一萬を切る。次の自ツモまで進んだらロンできていない。
+            assert!(!v.me().is_tsumo);
+            assert_eq!(v.me().tehai[0].pai_num, 0);
+            Ok(Turn::Discard {
+                index: 0,
+                riichi: false,
+            })
+        }
+        fn react(&mut self, _: &View, o: &Offer) -> Result<Reaction> {
+            match o.from {
+                3 => {
+                    assert!(o.ron);
+                    Ok(Reaction::Pass)
+                }
+                0 => Ok(Reaction::Chi { lowest: 1 }),
+                2 => {
+                    assert!(o.ron, "チー後の八萬でロン可能");
+                    Ok(Reaction::Ron)
+                }
+                _ => unreachable!(),
+            }
+        }
+    }
+    struct DrawOnly;
+    impl Player for DrawOnly {
+        fn turn(&mut self, v: &View, _: bool, _: u64) -> Result<Turn> {
+            Ok(Turn::Discard {
+                index: v.me().tehai_len as usize,
+                riichi: false,
+            })
+        }
+        fn react(&mut self, _: &View, _: &Offer) -> Result<Reaction> {
+            Ok(Reaction::Pass)
+        }
+    }
+    let mut s = table();
+    let mut log = PlayLog::new();
+    // 五萬を見逃し、四萬を二三萬でチー。打一萬後も白の役で五八萬待ち。
+    let mut ids: Vec<u32> = (0..136).collect();
+    for (i, id) in [16, 12, 28].into_iter().enumerate() {
+        ids.swap(66 + i, id);
+    }
+    s.load(&ids);
+    s.start(&mut log);
+    s.teban = 3;
+    for (t, n) in s.players[1]
+        .tehai
+        .iter_mut()
+        .zip([0, 1, 2, 5, 6, 11, 12, 13, 22, 22, 31, 31, 31])
+    {
+        t.pai_num = n;
+    }
+    let mut players: Vec<Box<dyn Player>> = vec![
+        Box::new(DrawOnly),
+        Box::new(Caller),
+        Box::new(DrawOnly),
+        Box::new(DrawOnly),
+    ];
+    let outcome = round(&mut s, &mut log, &mut players, 0, &mut Stats::default()).unwrap();
+    assert_eq!(outcome, (false, vec![1]));
+}
+
+#[test]
 fn invalid_index_does_not_become_tsumogiri() {
     let mut s = table();
     let mut log = PlayLog::new();

@@ -91,6 +91,12 @@ struct RoundState {
     called: bool,
 }
 
+/// 自ツモ後もポン・チー後も、打牌時に以前の見逃しを引き継ぐのは立直中だけ。
+/// 今回ツモ和了を見送った場合は、立直していなくても新たに同巡フリテンになる。
+fn missed_after_discard(previous: bool, riichi: bool, can_tsumo: bool) -> bool {
+    can_tsumo || (riichi && previous)
+}
+
 fn round(
     s: &mut GameStateT,
     log: &mut PlayLog,
@@ -112,9 +118,6 @@ fn round(
             }
             s.tsumo(log)?;
             turns[who] += 1;
-            if !s.players[who].is_riichi {
-                r.missed[who] = false;
-            }
         }
         let can_tsumo = draw_next && s.evaluate_tsumo_agari_score() > 0;
         let view = View::new(s, &r.history, who);
@@ -124,6 +127,7 @@ fn round(
         let (index, riichi) = match action {
             Turn::Tsumo => {
                 ensure!(can_tsumo, "席={who} 不正な応答 {action:?}");
+                let tile = s.players[who].tsumohai.clone();
                 stats.win(who, s.tsumo_agari(log)?, turns[who]);
                 notify(
                     players,
@@ -132,7 +136,7 @@ fn round(
                     Event::Win {
                         seat: who,
                         from: who,
-                        tile: &s.players[who].tsumohai,
+                        tile: &tile,
                     },
                 );
                 break (false, vec![who]);
@@ -144,9 +148,7 @@ fn round(
                     (index < len && !p.is_riichi) || (index == len && p.is_tsumo),
                     "席={who} 不正な応答 {action:?}"
                 );
-                if can_tsumo && p.is_riichi {
-                    r.missed[who] = true;
-                }
+                r.missed[who] = missed_after_discard(r.missed[who], p.is_riichi, can_tsumo);
                 if riichi && !view.can_riichi(index) {
                     stats.reject(who, "riichi");
                     players[who].notify(&view, Event::Rejected("riichi"));
