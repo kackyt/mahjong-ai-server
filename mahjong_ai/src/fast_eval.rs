@@ -103,27 +103,25 @@ pub fn evaluate_candidates(
     };
     let draws_left = raw_draws_left.min(config.max_draws_left);
 
-    // 残り山枚数（一人打ちは厳密値、四人打ちは mj0 推定値の合計）
-    let remaining_wall: usize = if is_solo {
-        wrapper
-            .remain_counts
-            .iter()
-            .map(|&c| c as usize)
-            .sum::<usize>()
+    // 残り山枚数（一人打ちは厳密値、四人打ちは mj0 推定値の合計を小数のまま保持）
+    let remaining_wall_f64: f64 = if is_solo {
+        wrapper.remain_counts.iter().map(|&c| c as f64).sum::<f64>()
     } else {
-        wrapper.nokorihai.iter().sum::<f64>().round() as usize
+        wrapper.nokorihai.iter().copied().sum::<f64>()
     }
-    .max(1);
+    .max(1.0);
 
-    // 牌の残り枚数（超幾何計算用 u8 配列）
-    let mut avail_counts = [0u8; 34];
-    for i in 0..34 {
-        avail_counts[i] = if is_solo {
-            wrapper.remain_counts[i]
+    // 牌の推定残り枚数（四人打ちでは 0.0 < nokorihai < 0.5 も丸めずに保持）
+    let mut avail_f64 = [0.0f64; 34];
+    for (i, slot) in avail_f64.iter_mut().enumerate() {
+        *slot = if is_solo {
+            wrapper.remain_counts[i] as f64
         } else {
-            wrapper.nokorihai[i].round().clamp(0.0, 4.0) as u8
+            wrapper.nokorihai[i].max(0.0)
         };
     }
+    // 存在可能性の上限チェック用（公開情報ベースの厳密残枚数）
+    let max_remain = &wrapper.remain_counts;
 
     let hand_14 = &wrapper.my_tehai_counts;
     let mut pstate = make_pai_state(hand_14);
@@ -151,7 +149,7 @@ pub fn evaluate_candidates(
             unique_candidates,
             &shanten_after,
             min_shanten,
-            &avail_counts,
+            &avail_f64,
             n_naki,
         );
     }
@@ -167,8 +165,8 @@ pub fn evaluate_candidates(
             unique_candidates,
             &shanten_after,
             hand_14,
-            &avail_counts,
-            remaining_wall,
+            &avail_f64,
+            remaining_wall_f64,
             raw_draws_left,
             n_naki,
             is_solo,
@@ -183,7 +181,7 @@ pub fn evaluate_candidates(
             unique_candidates,
             &shanten_after,
             min_shanten,
-            &avail_counts,
+            &avail_f64,
             n_naki,
         );
     }
@@ -195,8 +193,8 @@ pub fn evaluate_candidates(
             unique_candidates,
             &shanten_after,
             hand_14,
-            &avail_counts,
-            remaining_wall,
+            &avail_f64,
+            remaining_wall_f64,
             raw_draws_left,
             n_naki,
             is_solo,
@@ -211,7 +209,7 @@ pub fn evaluate_candidates(
             unique_candidates,
             &shanten_after,
             min_shanten,
-            &avail_counts,
+            &avail_f64,
             n_naki,
         );
     }
@@ -231,7 +229,7 @@ pub fn evaluate_candidates(
     let mut cand_mentsu: Vec<CompactMentsu> = Vec::with_capacity(48);
     // 刻子候補（手牌に1枚以上あり、合計4枚以内で揃えられる）
     for i in 0..34 {
-        if hand_14[i] >= 1 && hand_14[i] + avail_counts[i] >= 3 {
+        if hand_14[i] >= 1 && hand_14[i] + max_remain[i] >= 3 {
             cand_mentsu.push(CompactMentsu::koutsu(i as u8));
         }
     }
@@ -245,9 +243,9 @@ pub fn evaluate_candidates(
             if hand_14[p0] == 0 && hand_14[p1] == 0 && hand_14[p2] == 0 {
                 continue;
             }
-            let ok0 = hand_14[p0] > 0 || avail_counts[p0] > 0;
-            let ok1 = hand_14[p1] > 0 || avail_counts[p1] > 0;
-            let ok2 = hand_14[p2] > 0 || avail_counts[p2] > 0;
+            let ok0 = hand_14[p0] > 0 || (max_remain[p0] > 0 && avail_f64[p0] > 0.0);
+            let ok1 = hand_14[p1] > 0 || (max_remain[p1] > 0 && avail_f64[p1] > 0.0);
+            let ok2 = hand_14[p2] > 0 || (max_remain[p2] > 0 && avail_f64[p2] > 0.0);
             if ok0 && ok1 && ok2 {
                 cand_mentsu.push(CompactMentsu::shuntsu(p0 as u8));
             }
@@ -263,9 +261,10 @@ pub fn evaluate_candidates(
         agari_ctx: &agari_ctx,
         prob_cache: &mut prob_cache,
         cand_mentsu: &cand_mentsu,
-        avail_counts: &avail_counts,
+        max_remain,
+        avail_f64: &avail_f64,
         hand_14,
-        remaining_wall,
+        remaining_wall_f64,
         draws_left,
         max_need,
         is_solo,
@@ -289,9 +288,10 @@ pub fn evaluate_candidates(
             &mut completed,
             &agari_ctx,
             &mut prob_cache,
-            &avail_counts,
+            max_remain,
+            &avail_f64,
             hand_14,
-            remaining_wall,
+            remaining_wall_f64,
             draws_left,
             max_need,
             is_solo,
@@ -303,9 +303,10 @@ pub fn evaluate_candidates(
             &mut completed,
             &agari_ctx,
             &mut prob_cache,
-            &avail_counts,
+            max_remain,
+            &avail_f64,
             hand_14,
-            remaining_wall,
+            remaining_wall_f64,
             draws_left,
             max_need,
             is_solo,
@@ -320,7 +321,7 @@ pub fn evaluate_candidates(
             unique_candidates,
             &shanten_after,
             min_shanten,
-            &avail_counts,
+            &avail_f64,
             n_naki,
         );
     }
@@ -337,7 +338,7 @@ pub fn evaluate_candidates(
             unique_candidates,
             &shanten_after,
             min_shanten,
-            &avail_counts,
+            &avail_f64,
             n_naki,
         );
     }
@@ -379,81 +380,100 @@ pub fn evaluate_candidates(
     results
 }
 
-/// 残り山 `wall` 枚・残りツモ `draws` 回・待ち `machi` 枚で1枚以上引く厳密確率
+/// 残り山 `wall` 枚・残りツモ `draws` 回・待ち `machi` 枚で1枚以上引く確率（小数対応）
 #[inline]
-fn prob_draw_any(wall: usize, draws: usize, machi: usize) -> f64 {
-    if machi == 0 || draws == 0 || wall == 0 {
+fn prob_draw_any_f64(wall: f64, draws: usize, machi: f64) -> f64 {
+    if machi <= 0.0 || draws == 0 || wall <= 0.0 {
         return 0.0;
     }
-    if draws > wall.saturating_sub(machi) {
+    if draws as f64 > wall - machi {
         return 1.0;
     }
     let mut miss = 1.0;
     for i in 0..draws {
-        miss *= (wall - machi - i) as f64 / (wall - i) as f64;
+        let denom = wall - i as f64;
+        if denom <= 0.0 {
+            return 1.0;
+        }
+        let num = (wall - machi - i as f64).max(0.0);
+        miss *= num / denom;
     }
     (1.0 - miss).clamp(0.0, 1.0)
 }
 
 /// 聴牌している13枚手牌 `hand_13` の `(合計待ち枚数, 加重平均期待打点, フリテン有無)` を計算する。
+/// 役なし（スコア0）の牌は合法和了ではないため、待ち枚数と平均打点から除外する。
 #[allow(clippy::too_many_arguments)]
 fn eval_tenpai_13(
     wrapper: &AIStateWrapper,
     hand_13: &mut [u8; 34],
     pstate: &mut PaiState,
-    avail_counts: &[u8; 34],
-    remaining_wall: usize,
+    avail_f64: &[f64; 34],
+    remaining_wall: f64,
     n_naki: usize,
     is_solo: bool,
     assume_riichi: bool,
     agari_ctx: &AgariContext,
-) -> (usize, f64, bool) {
-    let mut machi_total = 0usize;
+) -> (f64, f64, bool) {
+    let mut machi_total = 0.0f64;
     let mut score_sum = 0.0f64;
     let mut is_furiten = false;
-    let mut wins = [(0u8, 0u8); 13];
+    let mut legal_wins = [(0u8, 0.0f64, 0.0f64); 13];
     let mut win_len = 0usize;
+    let mut local_ctx = *agari_ctx;
 
-    for w in 0..34 {
-        let left = avail_counts[w];
-        if left == 0 || hand_13[w] >= 4 {
+    for (w, &left) in avail_f64.iter().enumerate() {
+        if left <= 0.0 || hand_13[w] >= 4 {
             continue;
         }
         add_pai_state(pstate, w, 1);
         let is_win = pstate.get_shanten(n_naki) == -1;
         add_pai_state(pstate, w, -1);
-        if is_win {
-            machi_total += left as usize;
-            if !is_solo && wrapper.discarded[w] {
-                is_furiten = true;
-            }
-            if win_len < 13 {
-                wins[win_len] = (w as u8, left);
-                win_len += 1;
-            }
+        if !is_win {
+            continue;
+        }
+
+        // 合法和了（役あり・スコア > 0）のみを待ち枚数・平均打点に含める
+        hand_13[w] += 1;
+        local_ctx.red_count = local_ctx.red_count_for_hand(hand_13);
+        let base_s = best_agari_score_from_counts(&local_ctx, hand_13, w as u8, n_naki, true, 0.0);
+        hand_13[w] -= 1;
+
+        if base_s <= 0.0 {
+            continue;
+        }
+
+        machi_total += left;
+        if !is_solo && wrapper.discarded[w] {
+            is_furiten = true;
+        }
+        if win_len < 13 {
+            legal_wins[win_len] = (w as u8, left, base_s);
+            win_len += 1;
         }
     }
 
-    if machi_total == 0 {
-        return (0, 0.0, is_furiten);
+    if machi_total <= 0.0 {
+        return (0.0, 0.0, is_furiten);
     }
 
-    let ippatsu_prob = if assume_riichi && remaining_wall > 0 {
-        (machi_total as f64 / remaining_wall as f64).min(1.0)
+    if assume_riichi && remaining_wall > 0.0 {
+        let ippatsu_prob = (machi_total / remaining_wall).min(1.0);
+        for &(w, left, _) in &legal_wins[..win_len] {
+            hand_13[w as usize] += 1;
+            local_ctx.red_count = local_ctx.red_count_for_hand(hand_13);
+            let s =
+                best_agari_score_from_counts(&local_ctx, hand_13, w, n_naki, true, ippatsu_prob);
+            hand_13[w as usize] -= 1;
+            score_sum += left * s;
+        }
     } else {
-        0.0
-    };
-
-    let mut local_ctx = *agari_ctx;
-    for &(w, left) in &wins[..win_len] {
-        hand_13[w as usize] += 1;
-        local_ctx.red_count = local_ctx.red_count_for_hand(hand_13);
-        let s = best_agari_score_from_counts(&local_ctx, hand_13, w, n_naki, true, ippatsu_prob);
-        hand_13[w as usize] -= 1;
-        score_sum += (left as f64) * s;
+        for &(_, left, base_s) in &legal_wins[..win_len] {
+            score_sum += left * base_s;
+        }
     }
 
-    (machi_total, score_sum / (machi_total as f64), is_furiten)
+    (machi_total, score_sum / machi_total, is_furiten)
 }
 
 /// 聴牌時の厳密期待値評価
@@ -463,8 +483,8 @@ fn eval_tenpai(
     unique_candidates: &[usize],
     shanten_after: &[i32],
     hand_14: &[u8; 34],
-    avail_counts: &[u8; 34],
-    remaining_wall: usize,
+    avail_f64: &[f64; 34],
+    remaining_wall: f64,
     raw_draws_left: usize,
     n_naki: usize,
     is_solo: bool,
@@ -488,7 +508,7 @@ fn eval_tenpai(
             wrapper,
             &mut work,
             &mut pstate,
-            avail_counts,
+            avail_f64,
             remaining_wall,
             n_naki,
             is_solo,
@@ -498,9 +518,9 @@ fn eval_tenpai(
         work[d] += 1;
         add_pai_state(&mut pstate, d, 1);
 
-        if machi > 0 {
+        if machi > 0.0 {
             any_live = true;
-            let p_win = prob_draw_any(remaining_wall, raw_draws_left, machi);
+            let p_win = prob_draw_any_f64(remaining_wall, raw_draws_left, machi);
             let mut ev = p_win * avg_score;
             if is_furiten {
                 ev *= config.furiten_penalty;
@@ -525,8 +545,8 @@ fn eval_iishanten(
     unique_candidates: &[usize],
     shanten_after: &[i32],
     hand_14: &[u8; 34],
-    avail_counts: &[u8; 34],
-    remaining_wall: usize,
+    avail_f64: &[f64; 34],
+    remaining_wall: f64,
     raw_draws_left: usize,
     n_naki: usize,
     is_solo: bool,
@@ -540,11 +560,10 @@ fn eval_iishanten(
 
     let mut work = *hand_14;
     let mut pstate = make_pai_state(hand_14);
-    let mut tmp_avail = *avail_counts;
+    let mut tmp_avail = *avail_f64;
     let mut results = Vec::with_capacity(unique_candidates.len());
     let mut any_positive = false;
 
-    // 同じ u を引いた後の14枚手牌に対する聴牌評価（高速化のため1回あたり最小候補のみ）
     for (idx, &d) in unique_candidates.iter().enumerate() {
         if shanten_after[idx] > 1 {
             results.push((d, -1e9 - shanten_after[idx] as f64));
@@ -555,12 +574,11 @@ fn eval_iishanten(
         add_pai_state(&mut pstate, d, -1);
 
         // 1. 有効牌 u（引くと聴牌する牌）を列挙
-        let mut u_list = [(0u8, 0u8); 34];
+        let mut u_list = [(0u8, 0.0f64); 34];
         let mut u_len = 0usize;
-        let mut u_total = 0usize;
-        for u in 0..34 {
-            let left = avail_counts[u];
-            if left == 0 || work[u] >= 4 {
+        let mut u_total = 0.0f64;
+        for (u, &left) in avail_f64.iter().enumerate() {
+            if left <= 0.0 || work[u] >= 4 {
                 continue;
             }
             add_pai_state(&mut pstate, u, 1);
@@ -569,11 +587,11 @@ fn eval_iishanten(
             if is_tenpai {
                 u_list[u_len] = (u as u8, left);
                 u_len += 1;
-                u_total += left as usize;
+                u_total += left;
             }
         }
 
-        if u_total == 0 {
+        if u_total <= 0.0 {
             work[d] += 1;
             add_pai_state(&mut pstate, d, 1);
             results.push((d, 0.0));
@@ -581,38 +599,38 @@ fn eval_iishanten(
         }
 
         // 2. 各巡目 t (1..D) に初めて有効牌集合を引く確率 p_first[t] を O(D) で計算
-        let max_t = raw_draws_left.min(remaining_wall);
+        let max_t = raw_draws_left.min(remaining_wall.ceil() as usize);
         let mut p_first = [0.0f64; 19];
         let mut p_miss = 1.0f64;
         for (t, pf) in p_first.iter_mut().enumerate().take(max_t).skip(1) {
-            let denom = (remaining_wall - (t - 1)) as f64;
+            let denom = remaining_wall - (t - 1) as f64;
             if denom <= 0.0 {
                 break;
             }
-            *pf = p_miss * (u_total as f64 / denom);
-            let non_u = remaining_wall.saturating_sub(u_total);
-            if non_u < t {
+            *pf = p_miss * (u_total / denom).clamp(0.0, 1.0);
+            let non_u = (remaining_wall - u_total).max(0.0);
+            if non_u < t as f64 {
                 p_miss = 0.0;
             } else {
-                p_miss *= (non_u - (t - 1)) as f64 / denom;
+                p_miss *= (non_u - (t - 1) as f64) / denom;
             }
         }
 
         // 3. 各有効牌 u について、引いた後の最善聴牌形 (M_u, S_u) を計算して期待値を積算
         let mut ev_total = 0.0f64;
-        let inv_u = 1.0 / (u_total as f64);
+        let inv_u = 1.0 / u_total;
         for &(u_b, u_left) in &u_list[..u_len] {
             let u = u_b as usize;
             work[u] += 1;
             add_pai_state(&mut pstate, u, 1);
-            tmp_avail[u] -= 1;
+            let orig_avail_u = tmp_avail[u];
+            tmp_avail[u] = (orig_avail_u - 1.0).max(0.0);
 
-            // u を引いた14枚から最善の聴牌打牌 d2 を選ぶ（代表残り山で評価）
-            let mut best_machi = 0usize;
+            let mut best_machi = 0.0f64;
             let mut best_score = 0.0f64;
             let mut best_key = -1.0f64;
             let rep_rem_d = (raw_draws_left / 2).max(1);
-            let rep_rem_n = remaining_wall.saturating_sub(raw_draws_left / 2).max(1);
+            let rep_rem_n = (remaining_wall - (raw_draws_left / 2) as f64).max(1.0);
 
             for d2 in 0..34 {
                 if work[d2] == 0 {
@@ -633,8 +651,8 @@ fn eval_iishanten(
                         assume_riichi,
                         agari_ctx,
                     );
-                    if m2 > 0 {
-                        let p2 = prob_draw_any(rep_rem_n, rep_rem_d, m2);
+                    if m2 > 0.0 {
+                        let p2 = prob_draw_any_f64(rep_rem_n, rep_rem_d, m2);
                         let mut key2 = p2 * sc2;
                         if furiten2 {
                             key2 *= config.furiten_penalty;
@@ -654,20 +672,20 @@ fn eval_iishanten(
                 add_pai_state(&mut pstate, d2, 1);
             }
 
-            if best_machi > 0 && best_score > 0.0 {
+            if best_machi > 0.0 && best_score > 0.0 {
                 let mut u_win_prob = 0.0f64;
                 for (t, &pf) in p_first.iter().enumerate().take(max_t).skip(1) {
                     if pf <= 0.0 {
                         continue;
                     }
-                    let rem_n = remaining_wall.saturating_sub(t);
+                    let rem_n = (remaining_wall - t as f64).max(0.0);
                     let rem_d = raw_draws_left.saturating_sub(t);
-                    u_win_prob += pf * prob_draw_any(rem_n, rem_d, best_machi);
+                    u_win_prob += pf * prob_draw_any_f64(rem_n, rem_d, best_machi);
                 }
-                ev_total += (u_left as f64) * inv_u * u_win_prob * best_score;
+                ev_total += u_left * inv_u * u_win_prob * best_score;
             }
 
-            tmp_avail[u] += 1;
+            tmp_avail[u] = orig_avail_u;
             work[u] -= 1;
             add_pai_state(&mut pstate, u, -1);
         }
@@ -694,9 +712,10 @@ struct StandardSearch<'a> {
     agari_ctx: &'a AgariContext,
     prob_cache: &'a mut ProbCache,
     cand_mentsu: &'a [CompactMentsu],
-    avail_counts: &'a [u8; 34],
+    max_remain: &'a [u8; 34],
+    avail_f64: &'a [f64; 34],
     hand_14: &'a [u8; 34],
-    remaining_wall: usize,
+    remaining_wall_f64: f64,
     draws_left: usize,
     max_need: usize,
     is_solo: bool,
@@ -727,7 +746,10 @@ fn search_standard_rec(
             let old_need = cur_counts[head].saturating_sub(h_have);
             let new_need = new_c.saturating_sub(h_have);
             let head_diff = diff + (new_need - old_need) as usize;
-            if head_diff > sc.max_need || new_need > sc.avail_counts[head] {
+            if head_diff > sc.max_need
+                || new_need > sc.max_remain[head]
+                || (new_need > 0 && sc.avail_f64[head] <= 0.0)
+            {
                 continue;
             }
 
@@ -753,7 +775,7 @@ fn search_standard_rec(
             let h = sc.hand_14[p];
             let old_need = cur_counts[p].saturating_sub(h);
             let new_need = new_c.saturating_sub(h);
-            if new_need > sc.avail_counts[p] {
+            if new_need > sc.max_remain[p] || (new_need > 0 && sc.avail_f64[p] <= 0.0) {
                 continue;
             }
             let next_diff = diff + (new_need - old_need) as usize;
@@ -789,7 +811,13 @@ fn search_standard_rec(
             let nd0 = nc0.saturating_sub(h0);
             let nd1 = nc1.saturating_sub(h1);
             let nd2 = nc2.saturating_sub(h2);
-            if nd0 > sc.avail_counts[p] || nd1 > sc.avail_counts[p1] || nd2 > sc.avail_counts[p2] {
+            if nd0 > sc.max_remain[p]
+                || nd1 > sc.max_remain[p1]
+                || nd2 > sc.max_remain[p2]
+                || (nd0 > 0 && sc.avail_f64[p] <= 0.0)
+                || (nd1 > 0 && sc.avail_f64[p1] <= 0.0)
+                || (nd2 > 0 && sc.avail_f64[p2] <= 0.0)
+            {
                 continue;
             }
             let added = (nd0 - cur_counts[p].saturating_sub(h0)) as usize
@@ -833,7 +861,8 @@ fn eval_completed_hand(
     }
 
     // 不足牌を抽出
-    let mut items = [(0u8, 0u8); 8];
+    let mut items = [(0u8, 0.0f64); 8];
+    let mut items_u8 = [(0u8, 0u8); 8];
     let mut tiles = [0u8; 8];
     let mut item_len = 0usize;
     let mut is_furiten = false;
@@ -846,7 +875,8 @@ fn eval_completed_hand(
                     let n = cur_counts[p] - sc.hand_14[p];
                     if item_len < 8 {
                         tiles[item_len] = p as u8;
-                        items[item_len] = (n, sc.avail_counts[p]);
+                        items[item_len] = (n, sc.avail_f64[p]);
+                        items_u8[item_len] = (n, sc.max_remain[p]);
                         item_len += 1;
                         if !sc.is_solo && sc.wrapper.discarded[p] {
                             is_furiten = true;
@@ -861,7 +891,8 @@ fn eval_completed_hand(
                         let n = cur_counts[tp] - sc.hand_14[tp];
                         if item_len < 8 {
                             tiles[item_len] = tp as u8;
-                            items[item_len] = (n, sc.avail_counts[tp]);
+                            items[item_len] = (n, sc.avail_f64[tp]);
+                            items_u8[item_len] = (n, sc.max_remain[tp]);
                             item_len += 1;
                             if !sc.is_solo && sc.wrapper.discarded[tp] {
                                 is_furiten = true;
@@ -877,9 +908,11 @@ fn eval_completed_hand(
         return;
     }
 
-    let prob =
-        sc.prob_cache
-            .calc_all_drawn_prob(sc.remaining_wall, sc.draws_left, &items[..item_len]);
+    let prob = sc.prob_cache.calc_all_drawn_prob_f64(
+        sc.remaining_wall_f64,
+        sc.draws_left,
+        &items[..item_len],
+    );
     if prob <= sc.config.min_prob {
         return;
     }
@@ -923,7 +956,7 @@ fn eval_completed_hand(
 
     sc.completed.push(CompletedCandidate {
         target_counts: *cur_counts,
-        wait_key: pack_wait_key(&tiles[..item_len], &items[..item_len]),
+        wait_key: pack_wait_key(&tiles[..item_len], &items_u8[..item_len]),
         ev,
         diff: total_diff.min(255) as u8,
     });
@@ -935,9 +968,10 @@ fn search_chiitoi(
     completed: &mut Vec<CompletedCandidate>,
     agari_ctx: &AgariContext,
     prob_cache: &mut ProbCache,
-    avail_counts: &[u8; 34],
+    max_remain: &[u8; 34],
+    avail_f64: &[f64; 34],
     hand_14: &[u8; 34],
-    remaining_wall: usize,
+    remaining_wall: f64,
     draws_left: usize,
     max_need: usize,
     is_solo: bool,
@@ -946,7 +980,10 @@ fn search_chiitoi(
     let mut pair_candidates = [0u8; 34];
     let mut cand_len = 0usize;
     for i in 0..34 {
-        if hand_14[i] >= 1 && hand_14[i] + avail_counts[i] >= 2 {
+        if hand_14[i] >= 1 && hand_14[i] + max_remain[i] >= 2 {
+            if hand_14[i] == 1 && avail_f64[i] <= 0.0 {
+                continue;
+            }
             pair_candidates[cand_len] = i as u8;
             cand_len += 1;
         }
@@ -961,7 +998,8 @@ fn search_chiitoi(
         completed,
         agari_ctx,
         prob_cache,
-        avail_counts,
+        max_remain,
+        avail_f64,
         hand_14,
         &pair_candidates[..cand_len],
         &mut chosen_pairs,
@@ -982,14 +1020,15 @@ fn search_chiitoi_rec(
     completed: &mut Vec<CompletedCandidate>,
     agari_ctx: &AgariContext,
     prob_cache: &mut ProbCache,
-    avail_counts: &[u8; 34],
+    max_remain: &[u8; 34],
+    avail_f64: &[f64; 34],
     hand_14: &[u8; 34],
     cands: &[u8],
     chosen: &mut [u8; 7],
     depth: usize,
     start_idx: usize,
     diff: usize,
-    remaining_wall: usize,
+    remaining_wall: f64,
     draws_left: usize,
     max_need: usize,
     is_solo: bool,
@@ -999,7 +1038,8 @@ fn search_chiitoi_rec(
         if diff == 0 {
             return;
         }
-        let mut items = [(0u8, 0u8); 7];
+        let mut items = [(0u8, 0.0f64); 7];
+        let mut items_u8 = [(0u8, 0u8); 7];
         let mut tiles = [0u8; 7];
         let mut item_len = 0usize;
         let mut is_furiten = false;
@@ -1008,15 +1048,18 @@ fn search_chiitoi_rec(
             let pu = p as usize;
             target[pu] = 2;
             if hand_14[pu] < 2 {
+                let need = 2 - hand_14[pu];
                 tiles[item_len] = p;
-                items[item_len] = (2 - hand_14[pu], avail_counts[pu]);
+                items[item_len] = (need, avail_f64[pu]);
+                items_u8[item_len] = (need, max_remain[pu]);
                 item_len += 1;
                 if !is_solo && wrapper.discarded[pu] {
                     is_furiten = true;
                 }
             }
         }
-        let prob = prob_cache.calc_all_drawn_prob(remaining_wall, draws_left, &items[..item_len]);
+        let prob =
+            prob_cache.calc_all_drawn_prob_f64(remaining_wall, draws_left, &items[..item_len]);
         if prob <= config.min_prob {
             return;
         }
@@ -1032,7 +1075,7 @@ fn search_chiitoi_rec(
         }
         completed.push(CompletedCandidate {
             target_counts: target,
-            wait_key: pack_wait_key(&tiles[..item_len], &items[..item_len]),
+            wait_key: pack_wait_key(&tiles[..item_len], &items_u8[..item_len]),
             ev,
             diff: diff.min(255) as u8,
         });
@@ -1056,7 +1099,8 @@ fn search_chiitoi_rec(
             completed,
             agari_ctx,
             prob_cache,
-            avail_counts,
+            max_remain,
+            avail_f64,
             hand_14,
             cands,
             chosen,
@@ -1078,9 +1122,10 @@ fn search_kokushi(
     completed: &mut Vec<CompletedCandidate>,
     agari_ctx: &AgariContext,
     prob_cache: &mut ProbCache,
-    avail_counts: &[u8; 34],
+    max_remain: &[u8; 34],
+    avail_f64: &[f64; 34],
     hand_14: &[u8; 34],
-    remaining_wall: usize,
+    remaining_wall: f64,
     draws_left: usize,
     max_need: usize,
     is_solo: bool,
@@ -1090,7 +1135,7 @@ fn search_kokushi(
     let mut has_pair = false;
     for &y in &YAOCHUU_TILES {
         if hand_14[y] == 0 {
-            if avail_counts[y] == 0 {
+            if max_remain[y] == 0 || avail_f64[y] <= 0.0 {
                 return;
             }
             base_missing += 1;
@@ -1103,13 +1148,14 @@ fn search_kokushi(
         return;
     }
 
-    let mut target = [0u8; 34];
+    let mut base_target = [0u8; 34];
     for &y in &YAOCHUU_TILES {
-        target[y] = 1;
+        base_target[y] = 1;
     }
 
     if has_pair {
-        let mut items = [(0u8, 0u8); 8];
+        let mut items = [(0u8, 0.0f64); 8];
+        let mut items_u8 = [(0u8, 0u8); 8];
         let mut tiles = [0u8; 8];
         let mut item_len = 0usize;
         let mut is_furiten = false;
@@ -1117,7 +1163,8 @@ fn search_kokushi(
             if hand_14[y] == 0 {
                 if item_len < 8 {
                     tiles[item_len] = y as u8;
-                    items[item_len] = (1, avail_counts[y]);
+                    items[item_len] = (1, avail_f64[y]);
+                    items_u8[item_len] = (1, max_remain[y]);
                     item_len += 1;
                     if !is_solo && wrapper.discarded[y] {
                         is_furiten = true;
@@ -1125,11 +1172,10 @@ fn search_kokushi(
                 } else {
                     return;
                 }
-            } else if hand_14[y] >= 2 {
-                target[y] = 2;
             }
         }
-        let prob = prob_cache.calc_all_drawn_prob(remaining_wall, draws_left, &items[..item_len]);
+        let prob =
+            prob_cache.calc_all_drawn_prob_f64(remaining_wall, draws_left, &items[..item_len]);
         if prob <= config.min_prob {
             return;
         }
@@ -1138,26 +1184,32 @@ fn search_kokushi(
         if is_furiten {
             ev *= config.furiten_penalty;
         }
-        completed.push(CompletedCandidate {
-            target_counts: target,
-            wait_key: pack_wait_key(&tiles[..item_len], &items[..item_len]),
-            ev,
-            diff: total_diff.min(255) as u8,
-        });
+        let wait_key = pack_wait_key(&tiles[..item_len], &items_u8[..item_len]);
+        // 複数対子がある場合も各14枚完成形（雀頭1つだけ）として個別に追加する。
+        // wait_key が共通のため、同一打牌候補への重複加算は発生しない。
+        for &y in &YAOCHUU_TILES {
+            if hand_14[y] >= 2 {
+                let mut target = base_target;
+                target[y] = 2;
+                completed.push(CompletedCandidate {
+                    target_counts: target,
+                    wait_key,
+                    ev,
+                    diff: total_diff.min(255) as u8,
+                });
+            }
+        }
     } else if base_missing == 0 {
         let s = score_kokushi(agari_ctx, true) as f64;
-        let total_avail: usize = YAOCHUU_TILES
-            .iter()
-            .map(|&y| avail_counts[y] as usize)
-            .sum();
-        let prob = prob_cache.calc_all_drawn_prob(
+        let total_avail: f64 = YAOCHUU_TILES.iter().map(|&y| avail_f64[y]).sum();
+        let prob = prob_cache.calc_all_drawn_prob_f64(
             remaining_wall,
             draws_left,
-            &[(1, total_avail.min(remaining_wall) as u8)],
+            &[(1, total_avail.min(remaining_wall))],
         );
         let ev = (config.w_linear * prob + config.w_quad * prob * prob) * s;
         completed.push(CompletedCandidate {
-            target_counts: target,
+            target_counts: base_target,
             wait_key: u64::MAX,
             ev,
             diff: 1,
@@ -1171,7 +1223,7 @@ fn eval_heuristic(
     unique_candidates: &[usize],
     shanten_after: &[i32],
     min_shanten: i32,
-    avail_counts: &[u8; 34],
+    avail_f64: &[f64; 34],
     n_naki: usize,
 ) -> Vec<(usize, f64)> {
     let gs = wrapper.game_state;
@@ -1191,16 +1243,16 @@ fn eval_heuristic(
             continue;
         }
 
-        // 受け入れ枚数（13枚から1枚ツモってシャンテン数が進む牌の残り枚数合計）
+        // 受け入れ枚数（13枚から1枚ツモってシャンテン数が進む牌の推定残り枚数合計）
         add_pai_state(&mut pstate, pai, -1);
         let mut ukeire = 0.0f64;
-        for (t, &left) in avail_counts.iter().enumerate() {
-            if left == 0 {
+        for (t, &left) in avail_f64.iter().enumerate() {
+            if left <= 0.0 {
                 continue;
             }
             add_pai_state(&mut pstate, t, 1);
             if pstate.get_shanten(n_naki) < min_shanten {
-                ukeire += left as f64;
+                ukeire += left;
             }
             add_pai_state(&mut pstate, t, -1);
         }
@@ -1320,5 +1372,181 @@ fn add_pai_state(ps: &mut PaiState, pai: usize, delta: i32) {
         18..=26 => ps.hai_count_s[pai - 18] += delta,
         27..=33 => ps.hai_count_z[pai - 27] += delta,
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mahjong_core::mahjong_generated::open_mahjong::{
+        GameStateT, MentsuFlag, MentsuPai, MentsuT, MentsuType, PlayerT, RuleT,
+    };
+
+    fn make_wrapper(
+        gs: &GameStateT,
+        my_tehai_counts: [u8; 34],
+        remain_counts: [u8; 34],
+        nokorihai: [f64; 34],
+    ) -> AIStateWrapper<'_> {
+        AIStateWrapper {
+            game_state: gs,
+            discarded: [false; 34],
+            visible_counts: [0; 34],
+            remain_counts,
+            my_tehai_counts,
+            kikenhai: [0.0; 34],
+            nokorihai,
+        }
+    }
+
+    #[test]
+    fn kokushi_multiple_pairs_emit_valid_14_tile_targets() {
+        let gs = GameStateT {
+            players: [
+                PlayerT::default(),
+                PlayerT::default(),
+                PlayerT::default(),
+                PlayerT::default(),
+            ],
+            player_len: 1,
+            rule: RuleT::standard(),
+            ..Default::default()
+        };
+        // 么九牌11種 + 1m対子 + 9m対子 + 1p(欠け: 9p, 1s)
+        let mut hand = [0u8; 34];
+        for &y in &[0, 8, 9, 17, 26, 27, 28, 29, 30, 31, 32] {
+            hand[y] = 1;
+        }
+        hand[0] = 2;
+        hand[8] = 2;
+        hand[18] = 1; // 1s
+                      // 合計14枚、欠け牌は 33(中) 1種で、対子は 1m(0) と 9m(8) の2組
+        let remain = [2u8; 34];
+        let nokori = [2.0f64; 34];
+        let wrapper = make_wrapper(&gs, hand, remain, nokori);
+        let ctx = AgariContext::from_game_state(&gs, 0, true);
+        let mut prob_cache = ProbCache::default();
+        let mut completed = Vec::new();
+        search_kokushi(
+            &wrapper,
+            &mut completed,
+            &ctx,
+            &mut prob_cache,
+            &remain,
+            &nokori,
+            &hand,
+            40.0,
+            10,
+            3,
+            true,
+            &EvalConfig::default(),
+        );
+        assert!(!completed.is_empty());
+        for cand in &completed {
+            let total: u8 = cand.target_counts.iter().sum();
+            assert_eq!(total, 14, "kokushi target must have exactly 14 tiles");
+        }
+    }
+
+    #[test]
+    fn fractional_nokorihai_below_half_is_kept_for_4p() {
+        let mut gs = GameStateT {
+            players: [
+                PlayerT::default(),
+                PlayerT::default(),
+                PlayerT::default(),
+                PlayerT::default(),
+            ],
+            player_len: 4,
+            rule: RuleT::standard(),
+            ..Default::default()
+        };
+        gs.players[0].score = 25000;
+        gs.is_non_duplicate = true;
+        gs.taku_cursol = 60;
+        // 聴牌: 123m 456p 789s 11z 22z + 3z (東・南シャボ待ち)
+        let mut hand = [0u8; 34];
+        for t in [0, 1, 2, 12, 13, 14, 24, 25, 26] {
+            hand[t] = 1;
+        }
+        hand[27] = 2;
+        hand[28] = 2;
+        hand[29] = 1;
+        let mut remain = [0u8; 34];
+        remain[27] = 1;
+        remain[28] = 1;
+        let mut nokori = [0.0f64; 34];
+        nokori[27] = 0.3;
+        nokori[28] = 0.2;
+        // 他家の残り山
+        nokori[0] = 10.0;
+        remain[0] = 1;
+        let wrapper = make_wrapper(&gs, hand, remain, nokori);
+        let candidates = [29usize, 0];
+        let scores = evaluate_candidates(&wrapper, &candidates, &EvalConfig::default());
+        let west_score = scores.iter().find(|&&(p, _)| p == 29).unwrap().1;
+        assert!(
+            west_score > 0.0,
+            "expected positive score for fractional wait, got {west_score}"
+        );
+    }
+
+    #[test]
+    fn open_hand_excludes_yaku_less_tile_from_machi_total() {
+        let mut gs = GameStateT {
+            players: [
+                PlayerT::default(),
+                PlayerT::default(),
+                PlayerT::default(),
+                PlayerT::default(),
+            ],
+            player_len: 4,
+            rule: RuleT::standard(),
+            ..Default::default()
+        };
+        gs.rule.enable_kuitan = false;
+        // 副露 123p
+        let mut open = MentsuT {
+            mentsu_type: MentsuType::TYPE_SHUNTSU,
+            pai_len: 3,
+            ..Default::default()
+        };
+        open.pai_list[0] = MentsuPai::new(9, 0, MentsuFlag::FLAG_NONE).unpack();
+        open.pai_list[1] = MentsuPai::new(10, 0, MentsuFlag::FLAG_NONE).unpack();
+        open.pai_list[2] = MentsuPai::new(11, 0, MentsuFlag::FLAG_NONE).unpack();
+        gs.players[0].mentsu[0] = open;
+        gs.players[0].mentsu_len = 1;
+
+        // 門前 123s 456s 23m 55p（1mで三色同順成立、4mは役なし）
+        let mut hand_13 = [0u8; 34];
+        for t in [18, 19, 20, 21, 22, 23, 1, 2] {
+            hand_13[t] = 1;
+        }
+        hand_13[13] = 2;
+
+        let mut avail = [0.0f64; 34];
+        avail[0] = 2.0; // 1m (役あり: 三色同順)
+        avail[3] = 4.0; // 4m (役なし)
+
+        let wrapper = make_wrapper(&gs, hand_13, [4; 34], avail);
+        let ctx = AgariContext::from_game_state(&gs, 0, false);
+        let mut pstate = make_pai_state(&hand_13);
+        let (machi, avg_score, _) = eval_tenpai_13(
+            &wrapper,
+            &mut hand_13,
+            &mut pstate,
+            &avail,
+            30.0,
+            1,
+            false,
+            false,
+            &ctx,
+        );
+        // 4m(4枚)は除外され、1m(2枚)のみカウントされる
+        assert!(
+            (machi - 2.0).abs() < 1e-9,
+            "expected machi_total == 2.0, got {machi}"
+        );
+        assert!(avg_score > 0.0, "expected positive score for 1m sanshoku");
     }
 }
