@@ -30,7 +30,7 @@ impl Game {
             && !p.is_riichi
             && p.is_tsumo
             && shanten <= 0
-            && s.remain() >= 4
+            && self.remaining() >= s.player_len
             && (0..=p.tehai_len as usize).any(|i| s.validate_riichi(i).is_ok());
         let rivers = s.players[..player_len]
             .iter()
@@ -52,12 +52,13 @@ impl Game {
                     .collect::<Vec<_>>()
             })
             .collect::<Vec<_>>();
+        // 各プレイヤーの手牌の枚数（ツモ牌がある場合は+1）を計算する
         let hand_counts = s.players[..player_len]
             .iter()
             .map(|q| q.tehai_len as usize + usize::from(q.is_tsumo))
             .collect::<Vec<_>>();
         json!({
-        "phase":phase,"round":round,"turn":s.teban,"remaining":s.remain(),"sticks":s.riichibou,
+        "phase":phase,"round":round,"turn":s.teban,"remaining":self.remaining(),"sticks":s.riichibou,
         "scores":s.players[..player_len].iter().map(|q|q.score).collect::<Vec<_>>(),"ranks":ranks,
         "handCounts":hand_counts,
         "tehai":tiles(&p.tehai[..p.tehai_len as usize]),"tsumohai":p.is_tsumo.then(||tile(&p.tsumohai)),

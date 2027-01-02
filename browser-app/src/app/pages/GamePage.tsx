@@ -39,7 +39,7 @@ export const GamePage = () => {
 
   function restart(next?: GameRules) {
     setDeclaring(false);
-    void init(next ? { ...next, players } : { ...defaultRules, players });
+    void init(next ? { ...next, players } : undefined);
   }
   if (!game)
     return (

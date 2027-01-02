@@ -66,7 +66,7 @@ export function MahjongTable({ game }: { game: TableState }) {
                   <b>{game.scores[i].toLocaleString("ja-JP")}</b> 点
                 </div>
               </div>
-              <River tiles={game.rivers[i]} />
+              <River tiles={game.rivers[i] ?? []} />
               {i !== 0 && (
                 <div className="opponent-rack">
                   <section className="opponent-hand" aria-label="相手の手牌">
@@ -85,9 +85,9 @@ export function MahjongTable({ game }: { game: TableState }) {
                       />
                     ))}
                   </section>
-                  {game.melds[i].length > 0 && (
+                  {(game.melds[i]?.length ?? 0) > 0 && (
                     <section className="open-melds" aria-label="副露">
-                      {game.melds[i].map((p) => (
+                      {(game.melds[i] ?? []).map((p) => (
                         <Tile key={`${p.paiNum}-${p.id}`} pai={p} className="table-tile" />
                       ))}
                     </section>

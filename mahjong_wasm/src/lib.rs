@@ -11,6 +11,9 @@ mod snapshot;
 #[cfg(test)]
 mod tests;
 
+/// 1人打ちモードの最大ツモ巡目（kawahai の固定長20枚を超えないよう18巡で流局にする）。
+const SOLO_MAX_DRAWS: u32 = 18;
+
 fn default_players() -> u32 {
     4
 }
@@ -83,6 +86,7 @@ impl Game {
 
 impl Game {
     fn new(rules: Rules) -> Result<Self, String> {
+        // プレイヤー人数は1人（1人打ち）または4人（4人打ち）のみを許容する
         if !matches!(rules.players, 1 | 4) {
             return Err("プレイヤー人数は1または4を指定してください".into());
         }
@@ -113,8 +117,21 @@ impl Game {
         self.state.start(&mut self.log);
         self.draw()
     }
+    /// 現在のモードにおける残りツモ回数を返す。
+    /// 1人打ちでは河の固定長上限（20枚）を超えないよう18巡で打ち切る。
+    pub(crate) fn remaining(&self) -> u32 {
+        if self.state.player_len == 1 {
+            let p = &self.state.players[0];
+            let drawn = p.kawahai_len + u32::from(p.is_tsumo);
+            SOLO_MAX_DRAWS
+                .saturating_sub(drawn)
+                .min(self.state.remain())
+        } else {
+            self.state.remain()
+        }
+    }
     fn draw(&mut self) -> Result<(), String> {
-        if self.state.remain() == 0 {
+        if self.remaining() == 0 {
             let ready = self.state.nagare(&mut self.log);
             self.finish(ready, true, "流局".into());
             return Ok(());
@@ -167,7 +184,7 @@ impl Game {
                     let p = &self.state.players[who];
                     let riichi = matches!(action, Action::Riichi { .. });
                     if index >= p.tehai_len as usize + usize::from(p.is_tsumo)
-                        || (riichi && (p.is_riichi || self.state.remain() < 4))
+                        || (riichi && (p.is_riichi || self.remaining() < self.state.player_len))
                     {
                         return Err("打牌できません".into());
                     }

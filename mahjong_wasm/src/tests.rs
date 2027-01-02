@@ -140,6 +140,7 @@ fn solo_mode_plays_without_opponents() {
     g.draw().unwrap();
 
     let snap = g.snapshot();
+    assert_eq!(snap["remaining"], 17);
     assert_eq!(snap["scores"].as_array().unwrap().len(), 1);
     assert_eq!(snap["rivers"].as_array().unwrap().len(), 1);
     assert_eq!(snap["melds"].as_array().unwrap().len(), 1);
@@ -159,6 +160,7 @@ fn solo_mode_plays_without_opponents() {
     }
     assert!(g.result.is_some(), "1人打ちの自動進行が局内で停止");
     let end = g.snapshot();
+    assert!(end["rivers"][0].as_array().unwrap().len() <= 18);
     if end["phase"] == "handEnd" {
         let next = g.dispatch(Action::Next).unwrap();
         assert_eq!(next["phase"], "player");
