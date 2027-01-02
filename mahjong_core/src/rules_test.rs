@@ -235,8 +235,7 @@ fn pao_and_wareme_conserve_points() {
     let mut s = game();
     let p = &mut s.players[1];
     p.mentsu_len = 3;
-    for i in 0..3 {
-        let m = &mut p.mentsu[i];
+    for (i, m) in p.mentsu.iter_mut().take(3).enumerate() {
         m.mentsu_type = MentsuType::TYPE_KOUTSU;
         m.pai_len = 3;
         m.pai_list[0].pai_num = 31 + i as u8;

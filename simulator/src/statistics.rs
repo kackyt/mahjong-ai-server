@@ -1,4 +1,3 @@
-use crate::strategy::Ai;
 use mahjong_core::{agari::Agari, mahjong_generated::open_mahjong::GameStateT};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -19,6 +18,7 @@ pub struct Stats {
 struct Seat {
     /// 和了数
     wins: i64,
+    rejected: BTreeMap<&'static str, i64>,
     /// 和了点の合計。本場と供託は含まない
     points: i64,
     /// 和了した巡目の合計
@@ -51,6 +51,9 @@ fn rate(n: i64, d: i64) -> f64 {
 }
 
 impl Stats {
+    pub(crate) fn reject(&mut self, seat: usize, kind: &'static str) {
+        *self.seats[seat].rejected.entry(kind).or_default() += 1;
+    }
     /// 和了した席の点数・巡目・役を加算する。
     pub fn win(&mut self, i: usize, a: Agari, turn: i64) {
         let p = &mut self.seats[i];
@@ -100,6 +103,9 @@ impl Stats {
         self.draws += b.draws;
         for (r, p) in self.seats.iter_mut().zip(b.seats) {
             r.wins += p.wins;
+            for (kind, count) in p.rejected {
+                *r.rejected.entry(kind).or_default() += count;
+            }
             r.points += p.points;
             r.turns += p.turns;
             r.ready += p.ready;
@@ -119,7 +125,16 @@ impl Stats {
     }
 
     /// 席別の率と平均をJSONにする。`games` は半荘数で、順位と最終持ち点の分母に使う。
-    pub fn players(&self, ais: &[Ai], games: i64) -> Vec<Value> {
+    pub fn players(&self, ais: &[impl AsRef<str>], games: i64) -> Vec<Value> {
+        self.players_with(ais, games, |_| true)
+    }
+
+    pub(crate) fn players_with(
+        &self,
+        ais: &[impl AsRef<str>],
+        games: i64,
+        diagnostics: impl Fn(usize) -> bool,
+    ) -> Vec<Value> {
         ais.iter()
             .enumerate()
             .map(|(i, ai)| {
@@ -131,7 +146,7 @@ impl Stats {
                     .map(|(name, &count)| (name, json!({"count":count,"rate":rate(count,p.wins)})))
                     .collect();
                 let mut v = json!({
-                    "seat": i, "ai": ai, "wins": p.wins,
+                    "seat": i, "ai": ai.as_ref(), "wins": p.wins,
                     "win_rate": rate(p.wins,n),
                     "average_win_points": rate(p.points,p.wins),
                     "points_per_round": rate(p.points,n),
@@ -140,6 +155,13 @@ impl Stats {
                     "riichi_rate": rate(p.riichi,n),
                     "yaku": yaku
                 });
+                if diagnostics(i) || !p.rejected.is_empty() {
+                    let mut counts = json!({"riichi":0,"ron":0,"pon":0,"chi":0});
+                    for (kind, count) in &p.rejected {
+                        counts[*kind] = json!(count);
+                    }
+                    v["rejected_actions"] = counts;
+                }
                 // 他家がいないと成立しない指標は四人打ちだけに出力する。
                 if ais.len() == 4 {
                     let rank_sum = p
