@@ -20,6 +20,7 @@ it("四家の河を表示し、鳴かれた牌は副露にだけ表示する", (
         sticks: 1,
         turn: 1,
         scores: [22000, 26000, 25000, 26000],
+        handCounts: [13, 14, 10, 13],
         dora: [tile(27)],
         rivers: [
           [tile(0)],
@@ -39,4 +40,28 @@ it("四家の河を表示し、鳴かれた牌は副露にだけ表示する", (
   expect(html).toContain('aria-current="true"');
   expect(html).toContain("立直宣言牌");
   expect(html).toContain("ツモ切り");
+  expect(html.match(/<img [^>]*ura\.gif/g)).toHaveLength(37);
+});
+
+it("1人打ちモードでは自席のみ表示し、対戦相手の裏向き手牌を表示しない", () => {
+  const html = renderToStaticMarkup(
+    <MahjongTable
+      game={{
+        round: [0, 0, 0],
+        remaining: 69,
+        sticks: 0,
+        turn: 0,
+        scores: [25000],
+        handCounts: [14],
+        dora: [tile(27)],
+        rivers: [[tile(0)]],
+        melds: [[]],
+        reaction: null,
+        result: null,
+      }}
+    />,
+  );
+  expect(html).toContain("自分");
+  expect(html).not.toContain("AI 1");
+  expect(html).not.toContain("ura.gif");
 });

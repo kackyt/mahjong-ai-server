@@ -5,6 +5,7 @@ fn game() -> Game {
         kuitan: true,
         atozuke: true,
         pinfu_tsumo: true,
+        players: 4,
     })
     .unwrap();
     let wall: Vec<u32> = (0..136).map(|i| (i * 37) % 136).collect();
@@ -31,6 +32,7 @@ fn invalid_action_is_atomic() {
     let mut g = game();
     let before = g.snapshot();
     assert_eq!(before["scores"], json!(vec![25000; 4]));
+    assert_eq!(before["handCounts"], json!([14, 13, 13, 13]));
     assert_eq!(before["remaining"], 69);
     assert!(g.dispatch(Action::Riichi { index: 99 }).is_err());
     assert!(g.dispatch(Action::Pon).is_err());
@@ -77,6 +79,7 @@ fn settings_and_match_end() {
         kuitan: false,
         atozuke: false,
         pinfu_tsumo: false,
+        players: 4,
     })
     .unwrap();
     assert!(
@@ -120,4 +123,46 @@ fn furiten_riichi_is_not_offered_or_charged() {
     assert!(g.dispatch(Action::Riichi { index: 13 }).is_err());
     assert_eq!(before, g.snapshot());
     assert_eq!(before["canRiichi"], false);
+}
+
+#[test]
+fn solo_mode_plays_without_opponents() {
+    let mut g = Game::new(Rules {
+        kuitan: true,
+        atozuke: true,
+        pinfu_tsumo: true,
+        players: 1,
+    })
+    .unwrap();
+    let wall: Vec<u32> = (0..136).map(|i| (i * 37) % 136).collect();
+    g.state.load(&wall);
+    g.state.start(&mut g.log);
+    g.draw().unwrap();
+
+    let snap = g.snapshot();
+    assert_eq!(snap["remaining"], 17);
+    assert_eq!(snap["scores"].as_array().unwrap().len(), 1);
+    assert_eq!(snap["rivers"].as_array().unwrap().len(), 1);
+    assert_eq!(snap["melds"].as_array().unwrap().len(), 1);
+    assert_eq!(snap["handCounts"].as_array().unwrap().len(), 1);
+    assert_eq!(snap["ranks"].as_array().unwrap().len(), 1);
+    assert_eq!(snap["rules"]["players"], 1);
+
+    let after = g.dispatch(Action::Discard { index: 0 }).unwrap();
+    assert_eq!(after["phase"], "player");
+    assert_eq!(after["turn"], 0);
+
+    for _ in 0..150 {
+        if g.result.is_some() {
+            break;
+        }
+        g.dispatch(Action::Ai).unwrap();
+    }
+    assert!(g.result.is_some(), "1人打ちの自動進行が局内で停止");
+    let end = g.snapshot();
+    assert!(end["rivers"][0].as_array().unwrap().len() <= 18);
+    if end["phase"] == "handEnd" {
+        let next = g.dispatch(Action::Next).unwrap();
+        assert_eq!(next["phase"], "player");
+    }
 }

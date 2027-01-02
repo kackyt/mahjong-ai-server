@@ -13,13 +13,21 @@ export interface Pai {
   isNakare: boolean;
 }
 
+export type GameMode = "solo" | "vsai";
+
 export interface GameRules {
   kuitan: boolean;
   atozuke: boolean;
   pinfuTsumo: boolean;
+  players: 1 | 4;
 }
 
-export const defaultRules: GameRules = { kuitan: true, atozuke: true, pinfuTsumo: true };
+export const defaultRules: GameRules = {
+  kuitan: true,
+  atozuke: true,
+  pinfuTsumo: true,
+  players: 4,
+};
 
 export type Action =
   | { type: "discard" | "riichi"; index: number }
@@ -33,6 +41,7 @@ export interface Snapshot {
   sticks: number;
   scores: number[];
   ranks: number[];
+  handCounts: number[];
   tehai: Pai[];
   tsumohai: Pai | null;
   rivers: Pai[][];

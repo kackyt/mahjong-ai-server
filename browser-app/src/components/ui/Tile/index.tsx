@@ -5,10 +5,12 @@ interface TileProps {
   pai: Pai;
   onClick?: () => void;
   className?: string;
+  isOpponent?: boolean;
 }
 
 // Convert PaiNum to logical name for image file
-export const getTileImageName = (paiNum: number): string => {
+export const getTileImageName = (paiNum: number, isOpponent = false): string => {
+  if (isOpponent) return "ura.gif";
   if (paiNum < 9) return `man${paiNum + 1}.gif`;
   if (paiNum < 18) return `pin${paiNum - 8}.gif`;
   if (paiNum < 27) return `sou${paiNum - 17}.gif`;
@@ -21,8 +23,8 @@ export const getTileImageName = (paiNum: number): string => {
   return "ura.gif";
 };
 
-export const Tile = ({ pai, onClick, className }: TileProps) => {
-  const imgName = getTileImageName(pai.paiNum);
+export const Tile = ({ pai, onClick, className, isOpponent = false }: TileProps) => {
+  const imgName = getTileImageName(pai.paiNum, isOpponent);
   const src = `/images/haiga/${imgName}`;
 
   return (
@@ -53,7 +55,7 @@ export const Tile = ({ pai, onClick, className }: TileProps) => {
     >
       <img
         src={src}
-        alt={`${pai.paiNum}`}
+        alt={isOpponent ? "裏向きの牌" : `${pai.paiNum}`}
         className={css({
           width: "100%",
           height: "auto",

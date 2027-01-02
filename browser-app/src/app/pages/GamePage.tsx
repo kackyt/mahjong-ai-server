@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { GameLayout } from "../../components/layouts/GameLayout";
 import { Button } from "../../components/ui/Button";
 import { Hand } from "../../components/ui/Hand";
@@ -17,14 +18,18 @@ const row = {
 const seat = (n: number) => (n === 0 ? "自分" : `AI ${n}`);
 
 export const GamePage = () => {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const mode = searchParams.get("mode") === "solo" ? "solo" : "vsai";
+  const players: 1 | 4 = mode === "solo" ? 1 : 4;
   const { game, busy, error, init, dispose, dispatch, auto, setAuto } = useGameStore();
   const [declaring, setDeclaring] = useState(false);
-  const [rules, setRules] = useState(defaultRules);
+  const [rules, setRules] = useState<GameRules>({ ...defaultRules, players });
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    void init();
+    void init({ ...defaultRules, players });
     return dispose;
-  }, [init, dispose]);
+  }, [init, dispose, players]);
   useEffect(() => {
     if (!game || busy || error || game.result) return;
     if (game.phase !== "ai" && !auto) return;
@@ -34,7 +39,7 @@ export const GamePage = () => {
 
   function restart(next?: GameRules) {
     setDeclaring(false);
-    void init(next);
+    void init(next ? { ...next, players } : undefined);
   }
   if (!game)
     return (
@@ -60,6 +65,7 @@ export const GamePage = () => {
       <div style={{ ...row, justifyContent: "space-between" }}>
         <strong>OpenMahjong</strong>
         <div style={row}>
+          <Button onClick={() => navigate("/")}>タイトル</Button>
           <Button
             onClick={() => {
               if (confirm("点数をリセットして新規対局を始めますか？")) restart();
