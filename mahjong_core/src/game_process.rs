@@ -276,37 +276,27 @@ impl GameStateT {
     /// 現在のプレイヤーがツモ和了した場合のスコアを計算します。
     /// 和了していない場合や役がない場合は 0 を返します。
     pub fn evaluate_tsumo_agari_score(&self) -> i32 {
-        let player = &self.players[self.teban as usize];
-        if !player.is_tsumo {
+        let who = self.teban as usize;
+        let player = &self.players[who];
+        if !player.is_tsumo || player.tsumohai.pai_num >= 34 {
             return 0;
         }
-        let mut tehai: Vec<PaiT> = player.tehai[..player.tehai_len as usize].to_vec();
-        tehai.push(player.tsumohai.clone());
-
-        let mut state = PaiState::from(&tehai);
-        let fulo: Vec<crate::mahjong_generated::open_mahjong::Mentsu> = player.mentsu
-            [0..player.mentsu_len as usize]
-            .iter()
-            .map(|m| m.pack())
-            .collect();
-
-        let mut all_mentsu = all_of_mentsu(&mut state, fulo.len());
-        if fulo.is_empty() {
-            all_mentsu.extend(all_of_chiitoitsu(&state));
-            all_mentsu.extend(all_of_kokushi(&state));
+        let mut counts = [0u8; 34];
+        for pai in &player.tehai[..player.tehai_len as usize] {
+            if pai.pai_num < 34 {
+                counts[pai.pai_num as usize] += 1;
+            }
         }
-        let all_mentsu_w_machi = add_machi_to_mentsu(&all_mentsu, &player.tsumohai.pack());
+        counts[player.tsumohai.pai_num as usize] += 1;
 
-        if all_mentsu_w_machi.is_empty() {
-            return 0;
-        }
-
-        let best_agari =
-            self.get_best_agari(self.teban as usize, &all_mentsu_w_machi, &fulo, 0, false);
-        match best_agari {
-            Ok(agari) => agari.score,
-            Err(_) => 0,
-        }
+        let ctx = crate::fast_agari::AgariContext::from_game_state_actual(self, who);
+        crate::fast_agari::best_agari_score_from_counts(
+            &ctx,
+            &counts,
+            player.tsumohai.pai_num,
+            player.mentsu_len as usize,
+            true,
+        )
     }
 
     /// ツモ直後の状態を評価し、和了、流局、または継続を判定します。
